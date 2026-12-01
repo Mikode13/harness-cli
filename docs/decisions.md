@@ -129,10 +129,11 @@ Linux. Evaluate native Windows remote-client support separately in
 [#18](https://github.com/Mikode13/harness-cli/issues/18). Windows compatibility does not
 gate the initial TUI release.
 
-Use Node.js 26.x starting at 26.4.0 for development and the terminal UI. The launcher compiles
-Solid TSX and enables native FFI for OpenTUI. The readline and single-turn commands also
-support Node 22.13+ in the 22.x line and Node 24.x. See the
-[implementation and runtime decision](https://github.com/Mikode13/harness-cli/pull/25).
+The terminal UI is planned to run on Node.js 26.x, from 26.4.0, with a launcher that compiles
+Solid TSX and enables OpenTUI's native FFI. Neither exists yet:
+[#25](https://github.com/Mikode13/harness-cli/pull/25) adds them and records why. Until it
+merges, the CLI supports Node 22.13+ in the 22.x line and Node 24.x, which the readline and
+single-turn commands keep.
 
 See the [TUI implementation issue](https://github.com/Mikode13/harness-cli/issues/13),
 [Uróboros mockups](https://github.com/Mikode13/harness-cli/issues/23) and
