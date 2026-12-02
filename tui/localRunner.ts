@@ -20,7 +20,6 @@ import {
 export interface RunPrompt {
 	(prompt: string, options: RunOptions): Promise<AgentResponse>;
 	engine?: string;
-	supportsInbox?: boolean;
 }
 
 // The SDK names are existing CLI spellings. The current core selects both engines by provider.
@@ -65,7 +64,7 @@ export function localRunner(args: readonly string[]): RunPrompt {
 				autoApprove,
 				workspace,
 				tools: await createFileTools(provider, workspace),
-				systemPrompt: 'You are Uróboros, a coding assistant working in the current checkout.',
+				systemPrompt: 'You are a coding agent working in the current checkout.',
 			});
 	} else {
 		if (model !== undefined && !isModelOf(provider, model))
@@ -81,6 +80,5 @@ export function localRunner(args: readonly string[]): RunPrompt {
 		return agent.run(prompt, { ...options, session });
 	};
 	run.engine = (values.llm ? 'Model API' : 'Agent SDK') + ' · ' + (provider ?? 'Orchestrator');
-	run.supportsInbox = Boolean(values.llm && provider);
 	return run;
 }

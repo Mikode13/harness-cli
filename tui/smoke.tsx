@@ -16,7 +16,6 @@ const firstRunner: RunPrompt = (_prompt, { signal: abort, onRecord }) => {
 	});
 	return pending.promise;
 };
-firstRunner.supportsInbox = true;
 const ui = await testRender(
 	() => (
 		<App
@@ -64,9 +63,6 @@ try {
 	ui.mockInput.pressEnter();
 	ui.mockInput.pressKey('F5');
 	await ui.waitForFrame(view => !view.includes('Esc close'));
-	await ui.mockInput.typeText('Unread follow-up');
-	ui.mockInput.pressKey('F6');
-	await frame('During run');
 	ui.mockInput.pressKey('n', { ctrl: true });
 	await frame('Chat 2');
 	await ui.mockInput.typeText('Second question');

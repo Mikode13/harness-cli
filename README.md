@@ -179,8 +179,7 @@ Both modes accept the earlier provider spellings `codex` and `claude`.
   decisions, delegate origins and final results. During a run, the activity panel tracks each
   delegated worker separately.
 - Answer model API questions in the response panel. Click a choice or type an answer. Tool
-  approvals require an explicit **Approve** or **Deny**. With a direct model API agent, F6
-  sends the current draft during a run. Unread messages return to the draft when the run ends.
+  approvals require an explicit **Approve** or **Deny**.
 - F5 previews the workspace changes between the current history head and the selected prompt's
   before/after target. Enter confirms when idle. Select how to handle recorded commits. Reset
   is offered only when the recorded upstreams establish that the affected commits are unpublished.

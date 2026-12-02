@@ -115,7 +115,7 @@ Node executable and its tarball use the existing entry point.
 The TUI workspace pins harness 13.3.0 separately from the published CLI's 1.0.0
 dependency. `tui/localRunner.ts` builds each chat's SDK or model API agent through the
 public factories and passes a stable session ID and run options. The model API agents
-use the checkout as their workspace. The direct agent accepts an inbox for follow-up input.
+use the checkout as their workspace.
 The store groups the ordered run record by prompt and tracks live activity by delegation
 path. Parallel questions and approvals share a cancellable input queue for the owning run.
 

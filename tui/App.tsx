@@ -1,5 +1,5 @@
 import { HistoryPanel } from './HistoryPanel.tsx';
-import { createHistory, Inbox } from '@mikode13/harness';
+import { createHistory } from '@mikode13/harness';
 import type { ScrollBoxRenderable } from '@opentui/core';
 import { useKeyboard } from '@opentui/solid';
 import { For, Index, Show, createSignal, onCleanup } from 'solid-js';
@@ -16,7 +16,6 @@ interface Turn {
 	prompt: string;
 	reply: string;
 	entries: RunEntry[];
-	followUps: string[];
 	runId?: string;
 }
 interface Chat {
@@ -48,7 +47,6 @@ export function App(props: {
 	const [busy, setBusy] = createSignal<number>();
 	const [historyOpen, setHistoryOpen] = createSignal(false);
 	const [moving, setMoving] = createSignal(false);
-	let inbox: Inbox | undefined;
 	let controller: AbortController | undefined;
 	let transcript: ScrollBoxRenderable | undefined;
 	const [promptIndex, setPromptIndex] = createSignal(-1);
@@ -101,20 +99,7 @@ export function App(props: {
 	}
 	useKeyboard(key => {
 		if (historyOpen()) return;
-		if (
-			key.name === 'f6' &&
-			inbox &&
-			selected() === busy() &&
-			!decision() &&
-			!controller?.signal.aborted
-		) {
-			const text = chat().draft.trim();
-			if (text && inbox.send(text)) {
-				const index = chat().turns.length - 1;
-				setChats(selected(), 'turns', index, 'followUps', messages => [...messages, text]);
-				setChats(selected(), 'draft', '');
-			}
-		} else if (key.name === 'f5' && chat().turns.length) {
+		if (key.name === 'f5' && chat().turns.length) {
 			if (promptIndex() < 0) jump(chat().turns.length - 1);
 			inspect(false);
 			setHistoryOpen(true);
@@ -144,11 +129,10 @@ export function App(props: {
 		const turn = chat().turns.length;
 		const abort = new AbortController();
 		controller = abort;
-		inbox = run.supportsInbox ? new Inbox() : undefined;
 		setBusy(owner);
 		if (!turn) setChats(owner, 'title', prompt);
 		setChats(owner, 'draft', '');
-		setChats(owner, 'turns', turn, { prompt, reply: '', entries: [], followUps: [] });
+		setChats(owner, 'turns', turn, { prompt, reply: '', entries: [] });
 		setChats(owner, 'status', 'Running');
 		setChats(owner, 'activity', reconcile({}));
 		inspect(false);
@@ -157,7 +141,6 @@ export function App(props: {
 			const { ask, approve } = terminalDecisions(showDecision);
 			const result = await run(prompt, {
 				signal: abort.signal,
-				inbox,
 				ask,
 				approve,
 				onRecord(entry) {
@@ -198,10 +181,6 @@ export function App(props: {
 				setChats(owner, 'status', abort.signal.aborted ? 'Cancelled' : 'Failed');
 			}
 		} finally {
-			const unread = inbox?.close() ?? [];
-			if (!disposed && unread.length)
-				setChats(owner, 'draft', draft => [...unread, draft].filter(Boolean).join(' '));
-			inbox = undefined;
 			controller = undefined;
 			if (!disposed) setDecision(undefined);
 			if (!disposed) setBusy(undefined);
@@ -266,9 +245,6 @@ export function App(props: {
 									{(turn, index) => (
 										<box id={'turn-' + String(index)} flexDirection="column" marginBottom={1}>
 											<text fg={accent}>› {turn().prompt}</text>
-											<For each={turn().followUps}>
-												{message => <text fg={muted}>› During run · {message}</text>}
-											</For>
 											<text>{turn().reply}</text>
 										</box>
 									)}
@@ -330,12 +306,7 @@ export function App(props: {
 						)}
 					</Show>
 					<Show when={busy() !== undefined && !activeDecision()}>
-						<text fg={muted}>
-							Local workspace busy · Ctrl+C cancel{' '}
-							{busy() === selected() && runners[selected()]?.supportsInbox
-								? '· F6 send draft to active run'
-								: ''}
-						</text>
+						<text fg={muted}>Local workspace busy · Ctrl+C cancel</text>
 					</Show>
 					<box border title="Prompt" height={3}>
 						<input

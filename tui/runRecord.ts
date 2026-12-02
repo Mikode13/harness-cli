@@ -40,8 +40,8 @@ export function progressLine(event: ProgressEvent): string {
 
 // The whole delegation path identifies a worker, even when concurrent calls reuse a tool name.
 export function activityRow(event: ProgressEvent) {
-	const path: (number | string)[] = [event.agent ?? 'Uróboros'];
-	const labels: string[] = [event.agent ?? 'Uróboros'];
+	const path: (number | string)[] = [event.agent ?? 'agent'];
+	const labels: string[] = [event.agent ?? 'agent'];
 	let task = '';
 	while (event.type === 'subagent') {
 		path.push(event.callId, event.subagent);
