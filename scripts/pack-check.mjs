@@ -73,6 +73,16 @@ if (bins.length === 0) {
 	problems.push('package.json declares no bin, but the package is a command-line application.');
 }
 
+// The command's name is part of the published contract: renaming it, or installing a second
+// one, breaks or changes every script that calls it, so it must change deliberately here too.
+const expectedBins = [['uro', 'dist/cli.js']];
+if (JSON.stringify(bins) !== JSON.stringify(expectedBins)) {
+	problems.push(
+		`package.json must install exactly ${expectedBins.map(([name, target]) => `${name} -> ${target}`).join(', ')}, ` +
+			`but declares ${bins.map(([name, target]) => `${name} -> ${target}`).join(', ') || 'none'}.`,
+	);
+}
+
 for (const [name, target] of bins) {
 	const file = path.posix.normalize(target.replace(/^\.\//, ''));
 
