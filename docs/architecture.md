@@ -13,7 +13,7 @@ and the published command, stdout, stderr, and exit-code contracts. Provider int
 failure classification, retries, and agent orchestration remain in the harness package.
 
 This document covers the application under `src/`, its boundary with the harness, and the
-published `harness-cli` command. Tests and release automation support that architecture but are
+published `uro` command. Tests and release automation support that architecture but are
 not runtime components.
 
 ## Architectural shape
@@ -64,7 +64,7 @@ argument parsing, filesystem and stdin access, and readline. Source modules depe
 and the small local terminal ports; concrete adapters depend on those ports. Nothing in the
 harness depends on this application.
 
-The published interface is the `harness-cli` executable rather than an importable JavaScript
+The published interface is the `uro` executable rather than an importable JavaScript
 API. Its compatibility surface consists of:
 
 - command names and options;
