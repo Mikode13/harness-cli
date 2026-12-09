@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -279,5 +279,20 @@ describe('single-turn cancellation', () => {
 		await expect(run).resolves.toBe(1);
 		expect(output.stdout()).toBe('');
 		expect(output.stderr()).toBe('reading the repository\nCancelled.\n');
+	});
+});
+
+describe('the installed command', () => {
+	it('is installed as uro, and its usage names it', async () => {
+		const manifest = JSON.parse(
+			await readFile(new URL('../../package.json', import.meta.url), 'utf8'),
+		) as { bin?: unknown };
+		expect(manifest.bin).toEqual({ uro: 'dist/cli.js' });
+
+		await expect(dispatch(['single-turn', 'review this diff'])).resolves.toBe(2);
+
+		expect(output.stderr()).toContain('uro single-turn --agent <agent>');
+		expect(output.stderr()).not.toContain('harness-cli');
+		expect(output.stdout()).toBe('');
 	});
 });

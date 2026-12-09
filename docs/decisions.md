@@ -90,6 +90,9 @@ existing ones.
 
 ## Publish the CLI to npm as `harness-cli`
 
+The command's name in this entry was replaced by `uro`; see
+[Install the command as `uro`](#install-the-command-as-uro).
+
 **Decision:** publish `@mikode13/harness-cli` to npm through the MiKode automated release
 workflow, starting at `1.0.0`, with `harness-cli` as its command. The package ships only the
 compiled JavaScript.
@@ -138,3 +141,32 @@ single-turn commands keep.
 See the [TUI implementation issue](https://github.com/Mikode13/harness-cli/issues/13),
 [Uróboros mockups](https://github.com/Mikode13/harness-cli/issues/23) and
 [OpenTUI Solid documentation](https://opentui.com/docs/bindings/solid/).
+
+## Install the command as `uro`
+
+**Decision:** the package installs one command, `uro`, in place of `harness-cli`. The package
+keeps its name, `@mikode13/harness-cli`, and the repository keeps `Mikode13/harness-cli`: the
+product is Uróboros, `uro` is its command, and neither name changes the project's. `scripts/pack-check.mjs` and the integration suite fail
+if the package installs any other command.
+
+**Context:** the maintainer decided on 2026-12-01 that the system is called Uróboros and that its
+command is the short `uro`; that product decision is recorded in
+[harness-docs](https://github.com/Mikode13/harness-docs/blob/main/docs/decisions.md#uróboros-names-the-whole-system).
+[Publishing the CLI](#publish-the-cli-to-npm-as-harness-cli) had rejected a generic short name
+such as `harness` because it could collide with other tools installed globally; `uro` names the
+product rather than a generic idea. Tracked in
+[#27](https://github.com/Mikode13/harness-cli/issues/27).
+
+**Alternatives considered:**
+
+- **Installing `harness-cli` as a second name for a major version,** so that scripts keep working.
+  Rejected by the maintainer on 2026-12-09: the CLI is for the maintainer's own use, so one name
+  is enough, and a second one would only have to be removed in another major release.
+- **Renaming the package and the repository to Uróboros.** Rejected by the maintainer: only the
+  command takes the product's short name.
+
+**Consequences:** the command's name is part of the published contract, so the release is
+major. A script or a CI job that calls `harness-cli` must call `uro` instead, or run
+`npx --yes @mikode13/harness-cli@<major> single-turn ...`, which runs the package's only command
+whatever its name. The PyPI package `uro` installs a command of the same name; the maintainer
+accepted that collision, since the CLI is for personal use and that package is not installed.

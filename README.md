@@ -6,7 +6,7 @@ keeping provider orchestration in the harness library and terminal concerns in t
 
 ## Status
 
-Releases are published to npm as `@mikode13/harness-cli` and install the `harness-cli`
+Releases are published to npm as `@mikode13/harness-cli` and install the `uro`
 command. By default the interactive session runs the harness workflow: Codex plans and
 executes, and Claude reviews the result. `--agent` replaces the workflow with a single agent
 and accepts an optional model and reasoning effort. The `single-turn` command executes exactly
@@ -32,13 +32,13 @@ remote client is how Windows will be supported without running the harness there
 
 ```sh
 npm install --global @mikode13/harness-cli
-harness-cli
+uro
 ```
 
 A CI job can run a pinned major version without a global install:
 
 ```sh
-npx --yes @mikode13/harness-cli@1 single-turn --agent claude "$prompt"
+npx --yes @mikode13/harness-cli@2 single-turn --agent claude "$prompt"
 ```
 
 pnpm works the same way, with `pnpm dlx` in place of `npx`. Installing globally with
@@ -54,15 +54,15 @@ runs enable it with `--auto-approve`, described below.
 
 ## Commands
 
-`harness-cli` without a command starts the interactive session. A command runs a single task
+`uro` without a command starts the interactive session. A command runs a single task
 and exits, which is how the application is used from a script or a CI job. An unknown command is
 rejected with exit code `2`.
 
 Options given without a command configure the interactive session:
 
 ```sh
-harness-cli                                # the plan → execute → review workflow
-harness-cli --agent claude --model sonnet  # every prompt goes to one agent
+uro                                # the plan → execute → review workflow
+uro --agent claude --model sonnet  # every prompt goes to one agent
 ```
 
 Without `--agent`, the session runs the workflow. With `--agent`, every prompt goes straight to
@@ -94,7 +94,7 @@ a disposable checkout does not protect them.
 The `single-turn` command runs exactly one turn and exits:
 
 ```sh
-harness-cli single-turn --agent claude "Review this diff and answer APPROVE or REQUEST_CHANGES."
+uro single-turn --agent claude "Review this diff and answer APPROVE or REQUEST_CHANGES."
 ```
 
 `--agent` is required. A single-turn run never falls back to a default agent, so the caller
@@ -110,13 +110,13 @@ Short prompts can be passed as one quoted argument. Build larger or generated pr
 and pass `--prompt-file` instead:
 
 ```sh
-harness-cli single-turn --agent claude --prompt-file ./review-prompt.txt
+uro single-turn --agent claude --prompt-file ./review-prompt.txt
 ```
 
 The file is read as UTF-8. Use `--prompt-file -` to read the prompt from stdin:
 
 ```sh
-cat review-prompt.txt | harness-cli single-turn --agent claude --prompt-file -
+cat review-prompt.txt | uro single-turn --agent claude --prompt-file -
 ```
 
 The positional prompt and `--prompt-file` are mutually exclusive. A prompt file avoids shell
@@ -141,7 +141,7 @@ stdout carries the JSON result and nothing else:
 Progress events, warnings, and failures are written to stderr, so the result survives a pipe:
 
 ```sh
-verdict=$(harness-cli single-turn --agent claude "$prompt" | jq -r .response)
+verdict=$(uro single-turn --agent claude "$prompt" | jq -r .response)
 ```
 
 The exit code is `0` when the agent answered, `1` when the run failed, and `2` when the command
@@ -180,7 +180,7 @@ integration suite drives the command line through the real `@mikode13/harness`, 
 the Claude and Codex SDKs, and the terminal for the interactive session, with deterministic
 fakes under `tests/support/fakes/`. Coverage is available with `pnpm run test:coverage`.
 `pnpm run pack:check` builds the package and verifies that the tarball contains exactly the
-compiled JavaScript, the README, the license, and an executable `harness-cli` entry point.
+compiled JavaScript, the README, the license, and an executable `uro` entry point.
 
 ## Releases
 
