@@ -31,7 +31,11 @@ boundary for all agent behavior.
 - `src/conversationLoop.ts` drives prompts and repeated agent turns.
 - `src/singleTurn.ts` owns the non-interactive automation path.
 - `src/promptInput.ts` reads a single-turn prompt from an argument, file, or stdin.
-- `src/progressEventFormatter.ts` maps provider-independent progress events to terminal text.
+- `src/progressEventFormatter.ts` maps provider-independent progress events to terminal text, and
+  skips the types it does not know, which the harness can add in a minor release.
+- `src/terminalText.ts` removes from what a model wrote the control sequences a terminal acts on.
+- `src/terminalApprover.ts` and `src/terminalAsker.ts` answer a run's approvals and questions at
+  the terminal, and `src/promptQueue.ts` makes agents working at once take turns at it.
 - `src/promptEmitter.ts` and `src/output.ts` define the local terminal ports;
   `src/adapters/` binds them to readline and the console.
 - `src/spinner.ts` owns interactive progress animation, and `src/errors.ts` marks rejected
@@ -59,7 +63,8 @@ provider behavior, retry rules, failure classification, or orchestration.
 
 ## Dependencies and contracts
 
-`@mikode13/harness` is the only runtime package dependency. Node.js supplies process signals,
+`@mikode13/harness` is the runtime package dependency, with `zod`, which it takes as a peer and
+this project does not import. Node.js supplies process signals,
 argument parsing, filesystem and stdin access, and readline. Source modules depend on the harness
 and the small local terminal ports; concrete adapters depend on those ports. Nothing in the
 harness depends on this application.
@@ -68,7 +73,8 @@ The published interface is the `uro` executable rather than an importable JavaSc
 API. Its compatibility surface consists of:
 
 - command names and options;
-- the four explicit single-turn JSON fields on stdout;
+- the explicit single-turn JSON fields on stdout: `duration`, `tokens` with its four counts or
+  `null`, and `response`;
 - the rule that progress, warnings, and failures use stderr;
 - exit codes `0`, `1`, and `2`; and
 - cancellation through `SIGINT` and `SIGTERM`.
@@ -81,14 +87,21 @@ declarations nor source maps because consumers execute the command instead of im
 **Interactive session.** `cli.ts` passes process arguments to `dispatch`. With no command,
 `dispatch` constructs `Repl`, which validates options and creates either an agent or the
 orchestrator before opening readline. `ConversationLoop` reads a prompt, starts a turn, passes
-the prompt, abort signal, and progress callback to `Agent.run`, reports usage, and returns to
-the prompt. Ctrl+C aborts an active turn; while idle, a second Ctrl+C within three seconds closes
-the session.
+the prompt, abort signal, progress callback and the terminal's approver and asker to `Agent.run`,
+reports usage, and returns to the prompt. While the user answers an approval or a question, what
+other agents narrate is held and printed after it. Ctrl+C aborts an active turn; while idle, a
+second Ctrl+C within three seconds closes the session.
+
+The end of the input, Ctrl+D or the end of a pipe, reads as the user stopping: the prompt adapter
+rejects the pending question, and every later one, with an `AbortError`. A turn in progress
+finishes first. Lines a pipe sent before they were asked for answer the next prompts in order,
+never an approval.
 
 **Single-turn run.** `dispatch` selects `singleTurn.start`, which validates the provider and
 prompt source, installs signal handlers, and reads the prompt when it comes from a file or stdin.
-It creates one agent and calls `Agent.run`. Progress is formatted to stderr as it arrives. A
-successful response is reduced to the four published fields and written as one JSON line to
+It creates one agent and calls `Agent.run`, without an approver or an asker, since nobody is
+present to answer. Progress is formatted to stderr as it arrives. A
+successful response is reduced to the published fields and written as one JSON line to
 stdout; cancellation or failure returns through `dispatch` without contaminating stdout.
 
 ## Constraints and trade-offs

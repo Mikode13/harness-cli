@@ -17,11 +17,12 @@ vi.mock('@mikode13/harness', async importOriginal => ({
 	createAgent: vi.fn(),
 }));
 
+const tokens = { inputTokens: 3, readCacheTokens: 7, writtenCacheTokens: 2, outputTokens: 5 };
+
 function response(overrides: Partial<AgentResponse> = {}): AgentResponse {
 	return {
 		response: 'REQUEST_CHANGES\n\n- the retry policy is untested',
-		inputTokens: 3,
-		outputTokens: 5,
+		tokens,
 		duration: 2,
 		...overrides,
 	};
@@ -33,7 +34,7 @@ function useAgent(run: Agent['run']) {
 	return runMock;
 }
 
-let stdout: MockInstance<typeof console.log>;
+let stdout: MockInstance<typeof process.stdout.write>;
 let temporaryDirectory: string;
 
 beforeEach(async () => {
@@ -45,13 +46,17 @@ afterEach(async () => {
 });
 
 function stdoutLines(): string[] {
-	return stdout.mock.calls.map(call => String(call[0]));
+	return stdout.mock.calls
+		.map(call => String(call[0]))
+		.join('')
+		.split('\n')
+		.filter(line => line !== '');
 }
 
 beforeEach(() => {
 	vi.mocked(createAgent).mockReset();
 	vi.restoreAllMocks();
-	stdout = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+	stdout = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
 	vi.spyOn(console, 'error').mockImplementation(() => undefined);
 	vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
 });
@@ -70,38 +75,38 @@ describe('single-turn usage errors', () => {
 	});
 
 	it('rejects a run without a prompt', async () => {
-		await expect(start(['--agent', 'claude'])).rejects.toBeInstanceOf(CliUsageError);
+		await expect(start(['--agent', 'anthropic'])).rejects.toBeInstanceOf(CliUsageError);
 		expect(createAgent).not.toHaveBeenCalled();
 	});
 
 	it('rejects a prompt made only of whitespace', async () => {
-		await expect(start(['--agent', 'claude', '   '])).rejects.toBeInstanceOf(CliUsageError);
+		await expect(start(['--agent', 'anthropic', '   '])).rejects.toBeInstanceOf(CliUsageError);
 		expect(createAgent).not.toHaveBeenCalled();
 	});
 
 	it('rejects an unknown option as a usage error', async () => {
-		await expect(start(['--json', '--agent', 'claude', 'review this diff'])).rejects.toBeInstanceOf(
-			CliUsageError,
-		);
+		await expect(
+			start(['--json', '--agent', 'anthropic', 'review this diff']),
+		).rejects.toBeInstanceOf(CliUsageError);
 	});
 
 	it('rejects an unquoted prompt instead of sending only its first word', async () => {
 		useAgent(() => Promise.resolve(response()));
 
-		await expect(start(['--agent', 'claude', 'review', 'this', 'diff'])).rejects.toBeInstanceOf(
+		await expect(start(['--agent', 'anthropic', 'review', 'this', 'diff'])).rejects.toBeInstanceOf(
 			CliUsageError,
 		);
 	});
 
 	it('rejects a positional prompt together with --prompt-file', async () => {
 		await expect(
-			start(['--agent', 'claude', '--prompt-file', 'prompt.txt', 'review this diff']),
+			start(['--agent', 'anthropic', '--prompt-file', 'prompt.txt', 'review this diff']),
 		).rejects.toBeInstanceOf(CliUsageError);
 		expect(createAgent).not.toHaveBeenCalled();
 	});
 
 	it('rejects an empty --prompt-file value', async () => {
-		await expect(start(['--agent', 'claude', '--prompt-file', ''])).rejects.toBeInstanceOf(
+		await expect(start(['--agent', 'anthropic', '--prompt-file', ''])).rejects.toBeInstanceOf(
 			CliUsageError,
 		);
 	});
@@ -116,14 +121,14 @@ describe('single-turn prompt files', () => {
 			return Promise.resolve(response());
 		});
 
-		await start(['--agent', 'claude', '--prompt-file', path]);
+		await start(['--agent', 'anthropic', '--prompt-file', path]);
 
 		expect(run).toHaveBeenCalledOnce();
 	});
 
 	it('rejects a missing prompt file as a usage error', async () => {
 		await expect(
-			start(['--agent', 'claude', '--prompt-file', join(temporaryDirectory, 'missing.txt')]),
+			start(['--agent', 'anthropic', '--prompt-file', join(temporaryDirectory, 'missing.txt')]),
 		).rejects.toThrow('Unable to read prompt from file');
 		expect(createAgent).not.toHaveBeenCalled();
 	});
@@ -132,7 +137,7 @@ describe('single-turn prompt files', () => {
 		const path = join(temporaryDirectory, 'prompt.txt');
 		await writeFile(path, ' \n\t', 'utf8');
 
-		await expect(start(['--agent', 'claude', '--prompt-file', path])).rejects.toBeInstanceOf(
+		await expect(start(['--agent', 'anthropic', '--prompt-file', path])).rejects.toBeInstanceOf(
 			CliUsageError,
 		);
 		expect(createAgent).not.toHaveBeenCalled();
@@ -147,7 +152,7 @@ describe('single-turn prompt files', () => {
 			return Promise.resolve(response());
 		});
 
-		await start(['--agent', 'claude', '--prompt-file', path]);
+		await start(['--agent', 'anthropic', '--prompt-file', path]);
 
 		expect(run).toHaveBeenCalledOnce();
 	});
@@ -190,49 +195,74 @@ describe('single-turn run', () => {
 	it('builds the selected agent and runs the prompt on it', async () => {
 		const run = useAgent(() => Promise.resolve(response()));
 
-		await start(['--agent', 'claude', 'review this diff']);
+		await start(['--agent', 'anthropic', 'review this diff']);
 
-		expect(createAgent).toHaveBeenCalledWith('claude', expect.anything());
-		expect(run).toHaveBeenCalledWith(
-			'review this diff',
-			expect.any(AbortSignal),
-			expect.any(Function),
-		);
+		expect(createAgent).toHaveBeenCalledWith('anthropic', expect.anything());
+		// Neither `approve` nor `ask`: nobody is present to answer.
+		expect(run).toHaveBeenCalledWith('review this diff', {
+			signal: expect.any(AbortSignal) as AbortSignal,
+			onProgress: expect.any(Function) as () => void,
+		});
 	});
 
 	it('writes the result to stdout as a single JSON line', async () => {
 		useAgent(() => Promise.resolve(response()));
 
-		await start(['--agent', 'claude', 'review this diff']);
+		await start(['--agent', 'anthropic', 'review this diff']);
 
 		const [line = '', ...otherLines] = stdoutLines();
 		expect(otherLines).toEqual([]);
 		expect(line).not.toContain('\n');
 		expect(JSON.parse(line)).toEqual({
 			response: 'REQUEST_CHANGES\n\n- the retry policy is untested',
-			inputTokens: 3,
-			outputTokens: 5,
+			tokens,
 			duration: 2,
 		});
 	});
 
-	it('publishes only the fields of the output contract', async () => {
-		useAgent(() => Promise.resolve({ ...response(), sessionId: 'internal-only' }));
+	it('publishes null, not zeros, when the provider did not report the usage', async () => {
+		useAgent(() => Promise.resolve({ response: 'APPROVE', duration: 2 }));
 
-		await start(['--agent', 'claude', 'review this diff']);
+		await start(['--agent', 'anthropic', 'review this diff']);
+
+		expect(JSON.parse(stdoutLines()[0] ?? '')).toEqual({
+			response: 'APPROVE',
+			tokens: null,
+			duration: 2,
+		});
+	});
+
+	it('publishes the response as it is, with the control characters a terminal would act on', async () => {
+		const text = 'before\u001b[2Jafter\u009dunterminated';
+		useAgent(() => Promise.resolve(response({ response: text })));
+
+		await start(['--agent', 'anthropic', 'review this diff']);
+
+		expect(JSON.parse(stdoutLines()[0] ?? '')).toMatchObject({ response: text });
+	});
+
+	it('publishes only the fields of the output contract', async () => {
+		useAgent(() =>
+			Promise.resolve({
+				...response({ runId: 'internal-only' }),
+				tokens: { ...tokens, reasoningTokens: 1 },
+			}),
+		);
+
+		await start(['--agent', 'anthropic', 'review this diff']);
 
 		const [line = ''] = stdoutLines();
-		expect(JSON.parse(line)).not.toHaveProperty('sessionId');
+		expect(JSON.parse(line)).toEqual({ ...response(), tokens });
 	});
 
 	it('keeps progress out of stdout so the result stays parseable', async () => {
 		const progress: ProgressEvent = { type: 'reasoning', message: 'inspecting the diff' };
-		useAgent((_prompt, _signal, callback) => {
-			callback(progress);
+		useAgent((_prompt, { onProgress }) => {
+			onProgress?.(progress);
 			return Promise.resolve(response());
 		});
 
-		await start(['--agent', 'claude', 'review this diff']);
+		await start(['--agent', 'anthropic', 'review this diff']);
 
 		const [line = '', ...otherLines] = stdoutLines();
 		expect(otherLines).toEqual([]);
@@ -243,28 +273,18 @@ describe('single-turn run', () => {
 });
 
 describe('single-turn failures', () => {
-	it('fails without writing a result when the agent finishes without a response', async () => {
-		useAgent(() => Promise.resolve(undefined));
-
-		const run = start(['--agent', 'claude', 'review this diff']);
-
-		await expect(run).rejects.toThrow();
-		await expect(run).rejects.not.toBeInstanceOf(CliUsageError);
-		expect(stdout).not.toHaveBeenCalled();
-	});
-
 	it('propagates an agent failure without writing a result', async () => {
 		const failure = new UnrecoverableError('cannot continue', { cause: 'fatal' });
 		useAgent(() => Promise.reject(failure));
 
-		await expect(start(['--agent', 'claude', 'review this diff'])).rejects.toBe(failure);
+		await expect(start(['--agent', 'anthropic', 'review this diff'])).rejects.toBe(failure);
 		expect(stdout).not.toHaveBeenCalled();
 	});
 });
 
 describe('single-turn cancellation', () => {
 	function waitForAbort(): Agent['run'] {
-		return (_prompt, signal) =>
+		return (_prompt, { signal }) =>
 			new Promise((_resolve, reject) => {
 				signal.addEventListener('abort', () => {
 					reject(new DOMException('The operation was aborted', 'AbortError'));
@@ -278,7 +298,7 @@ describe('single-turn cancellation', () => {
 			useAgent(waitForAbort());
 			const listenersBefore = new Set(process.listeners(signal));
 
-			const run = start(['--agent', 'claude', 'review this diff']);
+			const run = start(['--agent', 'anthropic', 'review this diff']);
 			const added = process.listeners(signal).filter(listener => !listenersBefore.has(listener));
 			// Calling the listener directly avoids emitting the signal to the test runner's own handlers.
 			added.forEach(listener => {
@@ -291,19 +311,18 @@ describe('single-turn cancellation', () => {
 		},
 	);
 
-	it('reports a cancelled run as cancelled when the agent ends it without an error', async () => {
-		// Claude ends a closed stream quietly instead of rejecting with an AbortError.
+	it('reports a run cancelled as it completes as cancelled', async () => {
 		useAgent(
-			(_prompt, signal) =>
+			(_prompt, { signal }) =>
 				new Promise(resolve => {
 					signal.addEventListener('abort', () => {
-						resolve(undefined);
+						resolve(response());
 					});
 				}),
 		);
 		const listenersBefore = new Set(process.listeners('SIGINT'));
 
-		const run = start(['--agent', 'claude', 'review this diff']);
+		const run = start(['--agent', 'anthropic', 'review this diff']);
 		process
 			.listeners('SIGINT')
 			.filter(listener => !listenersBefore.has(listener))
@@ -320,7 +339,7 @@ describe('single-turn cancellation', () => {
 		const sigintListeners = process.listenerCount('SIGINT');
 		const sigtermListeners = process.listenerCount('SIGTERM');
 
-		await start(['--agent', 'claude', 'review this diff']);
+		await start(['--agent', 'anthropic', 'review this diff']);
 
 		expect(process.listenerCount('SIGINT')).toBe(sigintListeners);
 		expect(process.listenerCount('SIGTERM')).toBe(sigtermListeners);
@@ -333,7 +352,7 @@ describe('single-turn options', () => {
 
 		await start([
 			'--agent',
-			'codex',
+			'openai',
 			'--model',
 			'gpt-5.6-luna',
 			'--reasoning-effort',
@@ -342,7 +361,7 @@ describe('single-turn options', () => {
 			'review this diff',
 		]);
 
-		expect(createAgent).toHaveBeenCalledWith('codex', {
+		expect(createAgent).toHaveBeenCalledWith('openai', {
 			model: 'gpt-5.6-luna',
 			reasoningEffort: 'xhigh',
 			autoApprove: true,
@@ -352,7 +371,7 @@ describe('single-turn options', () => {
 	it('leaves the permission bypass off unless --auto-approve is passed', async () => {
 		useAgent(() => Promise.resolve(response()));
 
-		await start(['--agent', 'claude', 'review this diff']);
+		await start(['--agent', 'anthropic', 'review this diff']);
 
 		const [, options] = vi.mocked(createAgent).mock.calls[0] ?? [];
 		expect(options?.autoApprove).toBeFalsy();

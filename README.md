@@ -7,13 +7,15 @@ keeping provider orchestration in the harness library and terminal concerns in t
 ## Status
 
 Releases are published to npm as `@mikode13/harness-cli` and install the `uro`
-command. By default the interactive session runs the harness workflow: Codex plans and
-executes, and Claude reviews the result. `--agent` replaces the workflow with a single agent
+command. By default the interactive session runs the harness workflow: OpenAI's Codex plans and
+executes, and Anthropic's Claude reviews the result. `--agent` replaces the workflow with a single agent
 and accepts an optional model and reasoning effort. The `single-turn` command executes exactly
 one agent, named with `--agent`, and exits. The command line, the single-turn stdout contract,
 and the exit codes are the stable interface described in [Releases](#releases).
 
-The released CLI executes locally through the harness's Codex and Claude Agent SDK adapters.
+The CLI executes locally through the harness's Codex and Claude Agent SDK adapters: both
+`--agent` values and the default workflow run on the providers' SDKs and the login each has, such
+as a subscription, not on API keys of this application.
 It does not connect to `harness-api`, keep an application-managed conversation store or resume
 a conversation on another device. The model API path available in the harness library is not
 exposed by this CLI yet.
@@ -38,7 +40,7 @@ uro
 A CI job can run a pinned major version without a global install:
 
 ```sh
-npx --yes @mikode13/harness-cli@2 single-turn --agent claude "$prompt"
+npx --yes @mikode13/harness-cli@2 single-turn --agent anthropic "$prompt"
 ```
 
 pnpm works the same way, with `pnpm dlx` in place of `npx`. Installing globally with
@@ -46,7 +48,12 @@ pnpm works the same way, with `pnpm dlx` in place of `npx`. Installing globally 
 configures; without it pnpm fails with `ERR_PNPM_GLOBAL_BIN_DIR_NOT_IN_PATH`.
 
 Type a request at `>`. Press Ctrl+C while an agent is running to cancel that turn and return
-to the prompt. Press Ctrl+C twice within three seconds while idle to exit.
+to the prompt. Press Ctrl+C twice within three seconds while idle, or Ctrl+D, to exit. Piped input
+is read one prompt per line, and the session ends once the last one is answered.
+
+An agent that needs an approval or has a question asks at the prompt. The two Agent SDKs this
+version runs have permission systems of their own and never ask there. With piped input, nobody
+can answer: an approval is denied, and the agent decides what it asked.
 
 The configured Codex and Claude SDKs need valid credentials in the environment used to run
 the CLI. Permission bypass is disabled by default; both the interactive session and single-turn
@@ -62,7 +69,7 @@ Options given without a command configure the interactive session:
 
 ```sh
 uro                                # the plan → execute → review workflow
-uro --agent claude --model sonnet  # every prompt goes to one agent
+uro --agent anthropic --model sonnet  # every prompt goes to one agent
 ```
 
 Without `--agent`, the session runs the workflow. With `--agent`, every prompt goes straight to
@@ -72,14 +79,14 @@ workflow chooses its own models, and rejects a prompt argument, because prompts 
 
 ## Agent options
 
-| Option               | Values                                                                                                           | Default                                                   |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| `--agent`            | `claude`, `codex`                                                                                                | Required by `single-turn`; the session runs the workflow  |
-| `--model`            | Claude: `haiku`, `sonnet`, `opus`, `fable`. Codex: `gpt-6-astra`, `gpt-5.6-sol`, `gpt-5.6-luna`, `gpt-5.6-terra` | `opus` on Claude, `gpt-5.6-sol` on Codex; needs `--agent` |
-| `--reasoning-effort` | `low`, `medium`, `high`, `xhigh`, `max`; Codex also accepts `ultra`                                              | `high`; needs `--agent`                                   |
-| `--auto-approve`     | Flag                                                                                                             | Disabled                                                  |
+| Option               | Values                                                                                                               | Default                                                       |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `--agent`            | `anthropic`, `openai`                                                                                                | Required by `single-turn`; the session runs the workflow      |
+| `--model`            | Anthropic: `haiku`, `sonnet`, `opus`, `fable`. OpenAI: `gpt-6-astra`, `gpt-5.6-sol`, `gpt-5.6-luna`, `gpt-5.6-terra` | `opus` on Anthropic, `gpt-5.6-sol` on OpenAI; needs `--agent` |
+| `--reasoning-effort` | `low`, `medium`, `high`, `xhigh`, `max`; OpenAI also accepts `ultra`, except on `gpt-5.6-luna`                       | `high`; needs `--agent`                                       |
+| `--auto-approve`     | Flag                                                                                                                 | Disabled                                                      |
 
-The accepted models and reasoning efforts come from `@mikode13/harness` 1.0.0, which rejects any
+The accepted models and reasoning efforts come from `@mikode13/harness` 15.0.0, which rejects any
 other value with exit code `2`.
 
 `--auto-approve` maps to the provider's permission-bypass mode: the agent may modify files and run
@@ -94,7 +101,7 @@ a disposable checkout does not protect them.
 The `single-turn` command runs exactly one turn and exits:
 
 ```sh
-uro single-turn --agent claude "Review this diff and answer APPROVE or REQUEST_CHANGES."
+uro single-turn --agent anthropic "Review this diff and answer APPROVE or REQUEST_CHANGES."
 ```
 
 `--agent` is required. A single-turn run never falls back to a default agent, so the caller
@@ -110,13 +117,13 @@ Short prompts can be passed as one quoted argument. Build larger or generated pr
 and pass `--prompt-file` instead:
 
 ```sh
-uro single-turn --agent claude --prompt-file ./review-prompt.txt
+uro single-turn --agent anthropic --prompt-file ./review-prompt.txt
 ```
 
 The file is read as UTF-8. Use `--prompt-file -` to read the prompt from stdin:
 
 ```sh
-cat review-prompt.txt | uro single-turn --agent claude --prompt-file -
+cat review-prompt.txt | uro single-turn --agent anthropic --prompt-file -
 ```
 
 The positional prompt and `--prompt-file` are mutually exclusive. A prompt file avoids shell
@@ -132,16 +139,24 @@ stdout carries the JSON result and nothing else:
 ```json
 {
 	"response": "REQUEST_CHANGES: the retry policy is untested",
-	"inputTokens": 12043,
-	"outputTokens": 812,
+	"tokens": {
+		"inputTokens": 1243,
+		"readCacheTokens": 10800,
+		"writtenCacheTokens": 0,
+		"outputTokens": 812
+	},
 	"duration": 47
 }
 ```
 
+The four counts do not overlap: `inputTokens` leaves out what the provider read from or wrote to
+its cache. `tokens` is `null` when the provider did not report the run's usage, which is not a
+free run.
+
 Progress events, warnings, and failures are written to stderr, so the result survives a pipe:
 
 ```sh
-verdict=$(uro single-turn --agent claude "$prompt" | jq -r .response)
+verdict=$(uro single-turn --agent anthropic "$prompt" | jq -r .response)
 ```
 
 The exit code is `0` when the agent answered, `1` when the run failed, and `2` when the command

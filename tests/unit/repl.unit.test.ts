@@ -3,7 +3,7 @@ import type * as Harness from '@mikode13/harness';
 import type { Agent, ProgressEvent } from '@mikode13/harness';
 import { createAgent, createOrchestrator } from '@mikode13/harness';
 import { PromptEmitter } from '../../src/adapters/promptEmitter.js';
-import { ConversationLoop } from '../../src/conversationLoop.js';
+import { ConversationLoop, type Answering } from '../../src/conversationLoop.js';
 import { CliUsageError } from '../../src/errors.js';
 import { Repl } from '../../src/repl.js';
 
@@ -13,6 +13,13 @@ const loop = vi.hoisted(() => ({
 	close: vi.fn(),
 }));
 
+const terminal = vi.hoisted(() => ({
+	interactive: true,
+	emit: vi.fn<(prompt: string, signal: AbortSignal) => Promise<string>>(),
+	close: vi.fn(),
+	onInterrupt: vi.fn<(listener: () => void) => () => void>(),
+}));
+
 // The factories would build provider clients, readline would take over the test runner's stdin,
 // and the loop has its own tests, so these tests check only how the session wires them together.
 vi.mock('@mikode13/harness', async importOriginal => ({
@@ -20,7 +27,11 @@ vi.mock('@mikode13/harness', async importOriginal => ({
 	createAgent: vi.fn(),
 	createOrchestrator: vi.fn(),
 }));
-vi.mock('../../src/adapters/promptEmitter.js', () => ({ PromptEmitter: vi.fn() }));
+vi.mock('../../src/adapters/promptEmitter.js', () => ({
+	PromptEmitter: vi.fn(function () {
+		return terminal;
+	}),
+}));
 vi.mock('../../src/conversationLoop.js', () => ({
 	ConversationLoop: vi.fn(function () {
 		return loop;
@@ -35,14 +46,14 @@ vi.mock('../../src/spinner.js', () => ({
 const agent: Agent = { run: vi.fn() };
 const orchestrator: Agent = { run: vi.fn() };
 
-let stdout: MockInstance<typeof console.log>;
+let stdout: MockInstance<typeof process.stdout.write>;
 
 function stdoutText(): string {
-	return stdout.mock.calls.map(call => String(call[0])).join('\n');
+	return stdout.mock.calls.map(call => String(call[0])).join('');
 }
 
 function pressCtrlC(): void {
-	const onCancel = vi.mocked(PromptEmitter).mock.calls[0]?.[0];
+	const onCancel = terminal.onInterrupt.mock.calls[0]?.[0];
 	if (!onCancel) throw new Error('The session did not register a Ctrl+C listener');
 	onCancel();
 }
@@ -63,7 +74,7 @@ beforeEach(() => {
 	vi.restoreAllMocks();
 	vi.mocked(createAgent).mockReturnValue(agent);
 	vi.mocked(createOrchestrator).mockReturnValue(orchestrator);
-	stdout = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+	stdout = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
 });
 
 describe('interactive session agent', () => {
@@ -84,7 +95,7 @@ describe('interactive session agent', () => {
 	it('talks to the selected agent directly when --agent is given', () => {
 		new Repl([
 			'--agent',
-			'claude',
+			'anthropic',
 			'--model',
 			'sonnet',
 			'--reasoning-effort',
@@ -92,7 +103,7 @@ describe('interactive session agent', () => {
 			'--auto-approve',
 		]);
 
-		expect(createAgent).toHaveBeenCalledWith('claude', {
+		expect(createAgent).toHaveBeenCalledWith('anthropic', {
 			model: 'sonnet',
 			reasoningEffort: 'low',
 			autoApprove: true,
@@ -131,7 +142,7 @@ describe('interactive session Ctrl+C', () => {
 		pressCtrlCAt(0);
 
 		expect(loop.cancel).not.toHaveBeenCalled();
-		expect(stdoutText()).toBe('Press Ctrl+C again to exit.');
+		expect(stdoutText()).toBe('Press Ctrl+C again to exit.\n');
 	});
 
 	it('exits on a second press within three seconds', () => {
@@ -161,7 +172,64 @@ describe('interactive session Ctrl+C', () => {
 		pressCtrlCAt(0);
 
 		expect(loop.cancel).not.toHaveBeenCalled();
-		expect(stdoutText()).toBe('Press Ctrl+C again to exit.');
+		expect(stdoutText()).toBe('Press Ctrl+C again to exit.\n');
+	});
+});
+
+describe('interactive session approvals and questions', () => {
+	const signal = new AbortController().signal;
+	const deletion = { tool: 'delete', input: { path: 'a.txt' }, risk: 'destructive' } as const;
+
+	function answering(): Answering {
+		const given = vi.mocked(ConversationLoop).mock.calls[0]?.[4];
+		if (!given) throw new Error('The session gave its runs nobody to answer');
+		return given;
+	}
+
+	it('asks the terminal to approve, and remembers "always" for the whole session', async () => {
+		new Repl([]);
+		terminal.emit.mockResolvedValueOnce('a');
+
+		await expect(answering().approve?.(deletion, signal)).resolves.toMatchObject({
+			approved: true,
+		});
+		await expect(answering().approve?.(deletion, signal)).resolves.toMatchObject({
+			approved: true,
+		});
+
+		expect(terminal.emit).toHaveBeenCalledOnce();
+	});
+
+	it('asks the terminal what the agent asks', async () => {
+		new Repl([]);
+		terminal.emit.mockResolvedValueOnce('1');
+		const options = [{ label: 'npm', description: 'The default.' }];
+
+		await expect(
+			answering().ask?.([{ question: 'Which one?', options, multiSelect: false }], signal),
+		).resolves.toEqual(['npm']);
+	});
+
+	it('holds what other agents narrate until the question is answered', async () => {
+		new Repl([]);
+		report({ type: 'turnStarted' });
+		let answer!: (line: string) => void;
+		terminal.emit.mockReturnValueOnce(
+			new Promise(resolve => {
+				answer = resolve;
+			}),
+		);
+		const approval = answering().approve?.(deletion, signal);
+		await vi.waitFor(() => {
+			expect(terminal.emit).toHaveBeenCalledOnce();
+		});
+
+		report({ type: 'reasoning', message: 'still reading' });
+		expect(stdoutText()).not.toContain('still reading');
+
+		answer('y');
+		await approval;
+		expect(stdoutText()).toContain('still reading');
 	});
 });
 

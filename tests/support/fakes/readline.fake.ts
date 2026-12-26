@@ -1,79 +1,70 @@
 import { vi } from 'vitest';
 
-function abortError(): DOMException {
-	return new DOMException('The operation was aborted', 'AbortError');
-}
-
 /**
- * Stands in for a `node:readline/promises` interface on a terminal, the interactive session's
- * outer boundary: it answers prompts with typed lines and delivers Ctrl+C.
+ * Stands in for a `node:readline` interface on a terminal, the interactive session's outer
+ * boundary: it answers prompts with typed lines and delivers Ctrl+C.
  */
 export class FakeTerminal {
+	readonly terminal = true;
 	/** Every prompt the session showed, in order. */
 	readonly prompts: string[] = [];
 	closed = false;
+	#prompt = '';
+	#waiting = false;
 	readonly #typed: string[] = [];
-	readonly #interruptListeners: (() => void)[] = [];
-	#answer: ((line: string) => void) | undefined;
+	readonly #listeners = new Map<string, ((line: string) => void)[]>();
 
 	/** Types a line: it answers the pending prompt, or the next one. */
 	type(line: string): void {
-		const answer = this.#answer;
-		if (answer) {
-			this.#answer = undefined;
-			answer(line);
+		if (!this.#waiting) {
+			this.#typed.push(line);
 			return;
 		}
-		this.#typed.push(line);
+		this.#waiting = false;
+		this.#emit('line', line);
 	}
 
 	pressCtrlC(): void {
-		for (const listener of this.#interruptListeners) {
-			listener();
-		}
+		this.#emit('SIGINT');
 	}
 
 	/** Resolves once the session has shown its `count`-th prompt and is waiting for input. */
 	async waitForPrompt(count: number): Promise<void> {
 		await vi.waitFor(() => {
-			if (this.prompts.length < count || !this.#answer) {
+			if (this.prompts.length < count || !this.#waiting) {
 				throw new Error(`The session is not waiting at prompt ${String(count)}`);
 			}
 		});
 	}
 
-	question(query: string, { signal }: { signal?: AbortSignal } = {}): Promise<string> {
-		this.prompts.push(query);
-		const typed = this.#typed.shift();
-		if (typed !== undefined) {
-			return Promise.resolve(typed);
-		}
-		return new Promise((resolve, reject) => {
-			if (signal?.aborted) {
-				reject(abortError());
-				return;
-			}
-			this.#answer = resolve;
-			signal?.addEventListener(
-				'abort',
-				() => {
-					this.#answer = undefined;
-					reject(abortError());
-				},
-				{ once: true },
-			);
-		});
+	setPrompt(prompt: string): void {
+		this.#prompt = prompt;
 	}
 
-	on(event: string, listener: () => void): this {
-		if (event === 'SIGINT') {
-			this.#interruptListeners.push(listener);
-		}
+	prompt(): void {
+		this.prompts.push(this.#prompt);
+		this.#waiting = true;
+		const typed = this.#typed.shift();
+		if (typed !== undefined) this.type(typed);
+	}
+
+	/** Only ever asked to erase the line of a withdrawn question. */
+	write(): void {
+		this.#waiting = false;
+	}
+
+	on(event: string, listener: (line: string) => void): this {
+		this.#listeners.set(event, [...(this.#listeners.get(event) ?? []), listener]);
 		return this;
 	}
 
 	close(): void {
 		this.closed = true;
+		this.#emit('close');
+	}
+
+	#emit(event: string, line = ''): void {
+		for (const listener of this.#listeners.get(event) ?? []) listener(line);
 	}
 }
 

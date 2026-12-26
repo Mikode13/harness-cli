@@ -79,7 +79,12 @@ export const claudeSdk = {
 					subtype: 'success',
 					session_id: sessionId,
 					result: answer,
-					usage: { input_tokens: 120, output_tokens: 30 },
+					usage: {
+						input_tokens: 120,
+						cache_read_input_tokens: 900,
+						cache_creation_input_tokens: 60,
+						output_tokens: 30,
+					},
 					duration_ms: 1500,
 				},
 			],
@@ -98,6 +103,7 @@ export const claudeSdk = {
 					stop_reason: null,
 					terminal_reason: 'error',
 					errors: ['overloaded'],
+					usage: { input_tokens: 10, output_tokens: 0 },
 				},
 			],
 		});

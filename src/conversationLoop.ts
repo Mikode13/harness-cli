@@ -1,20 +1,34 @@
-import type { Agent, Callback } from '@mikode13/harness';
-import { UnrecoverableError, isAbortError } from '@mikode13/harness';
+import type { Agent, Approver, Asker, Callback, Tokens } from '@mikode13/harness';
+import { RecoverableError, UnrecoverableError, isAbortError } from '@mikode13/harness';
 import type { IPromptEmitter } from './promptEmitter.ts';
 import type { IOutput } from './output.ts';
+
+/** Who answers what an agent asks during a turn. */
+export interface Answering {
+	approve?: Approver;
+	ask?: Asker;
+}
 
 export class ConversationLoop {
 	private readonly promptEmitter: IPromptEmitter;
 	private readonly output: IOutput;
 	private readonly agent: Agent;
 	private readonly callback: Callback;
+	private readonly answering: Answering;
 	private abortController?: AbortController;
 
-	constructor(agent: Agent, callback: Callback, promptEmitter: IPromptEmitter, output: IOutput) {
+	constructor(
+		agent: Agent,
+		callback: Callback,
+		promptEmitter: IPromptEmitter,
+		output: IOutput,
+		answering: Answering = {},
+	) {
 		this.agent = agent;
 		this.callback = callback;
 		this.promptEmitter = promptEmitter;
 		this.output = output;
+		this.answering = answering;
 	}
 
 	async start(): Promise<void> {
@@ -33,20 +47,26 @@ export class ConversationLoop {
 			this.callback({ type: 'turnStarted' });
 			try {
 				this.abortController = new AbortController();
-				const agentResponse = await this.agent.run(
-					prompt,
-					this.abortController.signal,
-					this.callback,
-				);
+				const { duration, tokens } = await this.agent.run(prompt, {
+					...this.answering,
+					signal: this.abortController.signal,
+					onProgress: this.callback,
+				});
 
-				if (agentResponse) {
-					this.output.print('usage:');
-					this.output.print(`duration: ${String(agentResponse.duration)}s`);
-					this.output.print(`inputTokens: ${String(agentResponse.inputTokens)}`);
-					this.output.print(`outputTokens: ${String(agentResponse.outputTokens)}`);
-				}
+				this.output.print('usage:');
+				this.output.print(`duration: ${String(duration)}s`);
+				this.printTokens(tokens);
 			} catch (error) {
 				if (isAbortError(error)) continue;
+
+				// A failed run was billed for whatever it spent before failing.
+				if (
+					(error instanceof RecoverableError || error instanceof UnrecoverableError) &&
+					(error.tokens || error.usageUnreported)
+				) {
+					this.output.print('usage before the failure:');
+					this.printTokens(error.tokens);
+				}
 
 				if (error instanceof UnrecoverableError) {
 					this.output.printError(error);
@@ -58,6 +78,18 @@ export class ConversationLoop {
 				this.callback({ type: 'turnEnded' });
 			}
 		}
+	}
+
+	private printTokens(tokens: Tokens | undefined): void {
+		if (!tokens) {
+			this.output.print('tokens: unknown, a call did not report its usage');
+			return;
+		}
+
+		this.output.print(`inputTokens: ${String(tokens.inputTokens)}`);
+		this.output.print(`readCacheTokens: ${String(tokens.readCacheTokens)}`);
+		this.output.print(`writtenCacheTokens: ${String(tokens.writtenCacheTokens)}`);
+		this.output.print(`outputTokens: ${String(tokens.outputTokens)}`);
 	}
 
 	cancel(): void {

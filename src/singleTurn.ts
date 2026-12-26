@@ -1,8 +1,7 @@
 import { createAgent } from '@mikode13/harness';
 import type { AgentResponse } from '@mikode13/harness';
-import { formatProgressEvent } from './progressEventFormatter.ts';
+import { ProgressEventFormatter } from './progressEventFormatter.ts';
 import { CliUsageError } from './errors.ts';
-import { Output } from './adapters/output.ts';
 import { parseHarnessArgs } from './agentOptions.ts';
 import { readPromptFile } from './promptInput.ts';
 
@@ -37,11 +36,18 @@ function getAgentsConfig(args: readonly string[]) {
 	return { provider, model, reasoningEffort, autoApprove, prompt, promptFile };
 }
 
-function serializeResponse({ duration, inputTokens, outputTokens, response }: AgentResponse) {
+function serializeResponse({ duration, tokens, response }: AgentResponse) {
 	return JSON.stringify({
 		duration,
-		inputTokens,
-		outputTokens,
+		// `null`, not zeros: a provider that reported no usage would look like a free run.
+		tokens: tokens
+			? {
+					inputTokens: tokens.inputTokens,
+					readCacheTokens: tokens.readCacheTokens,
+					writtenCacheTokens: tokens.writtenCacheTokens,
+					outputTokens: tokens.outputTokens,
+				}
+			: null,
 		response,
 	});
 }
@@ -55,7 +61,8 @@ export async function start(args: readonly string[]) {
 		promptFile,
 		reasoningEffort,
 	} = getAgentsConfig(args);
-	const output = new Output();
+	// A script or a CI log reads this progress, so it is not styled.
+	const progress = new ProgressEventFormatter({ style: (_format, text) => text });
 
 	// Ctrl+C sends SIGINT and a cancelled CI job sends SIGTERM. `once` leaves a second signal to
 	// Node's default handler, so a run that ignores the abort can still be killed.
@@ -77,22 +84,23 @@ export async function start(args: readonly string[]) {
 		}
 
 		const aiAgent = createAgent(provider, { model, reasoningEffort, autoApprove });
-		const response = await aiAgent.run(prompt, abortController.signal, item => {
-			const message = formatProgressEvent(item);
-			if (message) {
-				process.stderr.write(`${message}\n`);
-			}
+		// Neither `approve` nor `ask`: nobody is present to answer.
+		const response = await aiAgent.run(prompt, {
+			signal: abortController.signal,
+			onProgress: item => {
+				const message = progress.format(item);
+				if (message) {
+					process.stderr.write(`${message}\n`);
+				}
+			},
 		});
 
-		// A provider can end a cancelled turn without an error, as Claude does. Report it as the
-		// cancellation it is, not as a run that produced no response.
+		// A cancellation that arrives as the run completes is still reported as one.
 		abortController.signal.throwIfAborted();
 
-		if (!response) {
-			throw new Error('The response from the agent is empty');
-		}
-
-		output.print(serializeResponse(response));
+		// Written as it is, not through `Output`, which removes the control characters of what it
+		// prints: they are part of the response, and removing one could cut the JSON.
+		process.stdout.write(`${serializeResponse(response)}\n`);
 	} finally {
 		process.off('SIGINT', abort);
 		process.off('SIGTERM', abort);
