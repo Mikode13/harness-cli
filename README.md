@@ -53,8 +53,8 @@ Press Ctrl+C twice within three seconds while idle, or Ctrl+D, to exit. Piped in
 is read one prompt per line, and the session ends once the last one is answered.
 
 An agent that needs an approval or has a question asks at the prompt. The two Agent SDKs this
-version runs have permission systems of their own and never ask there. With piped input, nobody
-can answer: an approval is denied, and the agent decides what it asked.
+version runs have permission systems of their own and never ask there. With piped input, or with the
+output redirected, nobody can answer: an approval is denied, and the agent decides what it asked.
 
 The configured Codex and Claude SDKs need valid credentials in the environment used to run
 the CLI. Permission bypass is disabled by default; both the interactive session and single-turn
