@@ -32,10 +32,9 @@ export async function dispatch(args: readonly string[]): Promise<number> {
 	try {
 		if (command === 'single-turn') {
 			await startSingleTurn(commandArgs);
-		} else {
-			await new Repl(args).start();
+			return 0;
 		}
-		return 0;
+		return await new Repl(args).start();
 	} catch (error) {
 		if (error instanceof CliUsageError || error instanceof InvalidAgentConfigError) {
 			return rejectCommandLine(error.message);

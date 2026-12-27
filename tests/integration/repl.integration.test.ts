@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as Readline from 'node:readline';
 import { dispatch } from '../../src/dispatch.js';
 import { claudeSdk } from '../support/fakes/claudeAgentSdk.fake.js';
 import { codexSdk } from '../support/fakes/codexSdk.fake.js';
@@ -7,9 +8,12 @@ import { captureOutput, type CapturedOutput } from '../support/fixtures/output.f
 
 // Everything from the command line to the provider engines is real. vitest.config.ts aliases the
 // provider SDKs to fakes, and this file replaces readline, the terminal the user types into.
-vi.mock('node:readline/promises', async () => {
+vi.mock('node:readline', async importOriginal => {
 	const terminalFake = await import('../support/fakes/readline.fake.js');
-	return { createInterface: terminalFake.createInterface };
+	return {
+		...(await importOriginal<typeof Readline>()),
+		createInterface: terminalFake.createInterface,
+	};
 });
 
 let output: CapturedOutput;
@@ -43,14 +47,14 @@ describe('interactive session through the harness', () => {
 		terminal.type('explain the retry policy');
 		claudeSdk.respond('Recoverable failures are retried up to three times.');
 
-		const session = dispatch(['--agent', 'claude', '--model', 'sonnet']);
+		const session = dispatch(['--agent', 'anthropic', '--model', 'sonnet']);
 		await exitAtPrompt(2);
 
 		await expect(session).resolves.toBe(0);
 		expect(claudeSdk.calls).toHaveLength(1);
 		expect(claudeSdk.calls[0]).toMatchObject({
 			prompt: 'explain the retry policy',
-			options: { model: 'sonnet' },
+			options: { model: expect.stringContaining('sonnet') as string },
 		});
 		expect(codexSdk.threads).toHaveLength(0);
 		expect(output.stdout()).toContain('Recoverable failures are retried up to three times.');
@@ -69,8 +73,12 @@ describe('interactive session through the harness', () => {
 		await expect(session).resolves.toBe(0);
 		expect(codexSdk.threads.map(thread => thread.model)).toEqual(['gpt-5.6-sol', 'gpt-5.6-luna']);
 		expect(codexSdk.prompts[0]).toContain('cap the retries');
-		expect(claudeSdk.calls[0]?.options).toMatchObject({ model: 'opus' });
-		expect(output.stdout()).toContain('inputTokens: 520');
+		expect(claudeSdk.calls[0]?.options).toMatchObject({
+			model: expect.stringContaining('opus') as string,
+		});
+		expect(output.stdout()).toContain('inputTokens: 360');
+		expect(output.stdout()).toContain('readCacheTokens: 1000');
+		expect(output.stdout()).toContain('writtenCacheTokens: 120');
 		expect(output.stdout()).toContain('outputTokens: 110');
 	});
 
@@ -94,7 +102,7 @@ describe('interactive session command line', () => {
 	it.each([
 		[
 			'a model the agent does not support',
-			['--agent', 'claude', '--model', 'gpt-5.6-sol'],
+			['--agent', 'anthropic', '--model', 'gpt-5.6-sol'],
 			'"gpt-5.6-sol" is not a Claude model',
 		],
 		[
@@ -112,11 +120,11 @@ describe('interactive session command line', () => {
 });
 
 describe('interactive session Ctrl+C', () => {
-	it.each(['claude', 'codex'] as const)(
+	it.each(['anthropic', 'openai'] as const)(
 		'cancels a running %s turn and returns to the prompt',
 		async agent => {
 			terminal.type('refactor the loop');
-			if (agent === 'claude') {
+			if (agent === 'anthropic') {
 				claudeSdk.runUntilClosed();
 			} else {
 				codexSdk.runUntilAborted();

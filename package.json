@@ -40,7 +40,8 @@
 		"check": "pnpm run format:check && pnpm run lint && pnpm run typecheck"
 	},
 	"dependencies": {
-		"@mikode13/harness": "1.0.0"
+		"@mikode13/harness": "15.0.0",
+		"zod": "^4.4.3"
 	},
 	"devDependencies": {
 		"@mikode13/code-quality": "1.0.0",

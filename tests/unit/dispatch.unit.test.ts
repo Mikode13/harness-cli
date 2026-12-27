@@ -5,7 +5,7 @@ import { CliUsageError } from '../../src/errors.js';
 import { Repl } from '../../src/repl.js';
 import { start as startSingleTurn } from '../../src/singleTurn.js';
 
-const startRepl = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+const startRepl = vi.hoisted(() => vi.fn(() => Promise.resolve(0)));
 
 // Both modes reach a terminal or a provider, so these tests replace them and check only how the
 // command line and the outcome of a mode become an exit code.
@@ -42,19 +42,25 @@ describe('dispatch', () => {
 		expect(startSingleTurn).not.toHaveBeenCalled();
 	});
 
-	it('passes options given without a command to the interactive session', async () => {
-		await expect(dispatch(['--agent', 'claude', '--model', 'sonnet'])).resolves.toBe(0);
+	it('exits with the code the interactive session ended with', async () => {
+		startRepl.mockResolvedValueOnce(1);
 
-		expect(Repl).toHaveBeenCalledWith(['--agent', 'claude', '--model', 'sonnet']);
+		await expect(dispatch([])).resolves.toBe(1);
+	});
+
+	it('passes options given without a command to the interactive session', async () => {
+		await expect(dispatch(['--agent', 'anthropic', '--model', 'sonnet'])).resolves.toBe(0);
+
+		expect(Repl).toHaveBeenCalledWith(['--agent', 'anthropic', '--model', 'sonnet']);
 		expect(startSingleTurn).not.toHaveBeenCalled();
 	});
 
 	it('runs single-turn with the arguments that follow the command', async () => {
-		await expect(dispatch(['single-turn', '--agent', 'claude', 'review this diff'])).resolves.toBe(
-			0,
-		);
+		await expect(
+			dispatch(['single-turn', '--agent', 'anthropic', 'review this diff']),
+		).resolves.toBe(0);
 
-		expect(startSingleTurn).toHaveBeenCalledWith(['--agent', 'claude', 'review this diff']);
+		expect(startSingleTurn).toHaveBeenCalledWith(['--agent', 'anthropic', 'review this diff']);
 		expect(Repl).not.toHaveBeenCalled();
 	});
 
@@ -89,21 +95,22 @@ describe('dispatch', () => {
 		const failure = new UnrecoverableError('cannot continue', { cause: 'fatal' });
 		vi.mocked(startSingleTurn).mockRejectedValue(failure);
 
-		await expect(dispatch(['single-turn', '--agent', 'claude', 'review this diff'])).resolves.toBe(
-			1,
-		);
+		await expect(
+			dispatch(['single-turn', '--agent', 'anthropic', 'review this diff']),
+		).resolves.toBe(1);
 
 		expect(stderr).toHaveBeenCalledWith(failure);
 	});
 
-	it('exits with 1 and reports a cancelled run without a stack trace', async () => {
-		vi.mocked(startSingleTurn).mockRejectedValue(
-			new DOMException('The operation was aborted', 'AbortError'),
-		);
+	it.each([
+		['a cancelled run', new DOMException('The operation was aborted', 'AbortError')],
+		['a run that timed out', new DOMException('Timed out', 'TimeoutError')],
+	])('exits with 1 and reports %s without a stack trace', async (_case, error) => {
+		vi.mocked(startSingleTurn).mockRejectedValue(error);
 
-		await expect(dispatch(['single-turn', '--agent', 'claude', 'review this diff'])).resolves.toBe(
-			1,
-		);
+		await expect(
+			dispatch(['single-turn', '--agent', 'anthropic', 'review this diff']),
+		).resolves.toBe(1);
 
 		expect(stderrText()).toBe('Cancelled.');
 	});

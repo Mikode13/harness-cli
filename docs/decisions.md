@@ -41,6 +41,9 @@ shell argument must be assembled by the caller, since the run does not read stdi
 
 ## List the `AgentResponse` fields explicitly on stdout
 
+The token fields named in this entry were replaced by a `tokens` object; see
+[Follow the harness's provider names and token counts](#follow-the-harnesss-provider-names-and-token-counts).
+
 **Decision:** `serializeResponse` destructures the fields of the output contract (`response`,
 `inputTokens`, `outputTokens`, and `duration`) and serializes only those, rather than calling
 `JSON.stringify` on the whole `AgentResponse`.
@@ -170,3 +173,44 @@ major. A script or a CI job that calls `harness-cli` must call `uro` instead, or
 `npx --yes @mikode13/harness-cli@<major> single-turn ...`, which runs the package's only command
 whatever its name. The PyPI package `uro` installs a command of the same name; the maintainer
 accepted that collision, since the CLI is for personal use and that package is not installed.
+
+## Follow the harness's provider names and token counts
+
+**Decision:** with `@mikode13/harness` 15, `--agent` accepts `anthropic` and `openai`, and no
+longer `claude` and `codex`. `single-turn` publishes the token usage as a `tokens` object with
+`inputTokens`, `readCacheTokens`, `writtenCacheTokens` and `outputTokens`, in place of the two flat
+fields, and as `null` when the provider did not report it.
+
+**Context:** this package stayed on harness 1.0.0 while the harness renamed its providers and split
+the usage by cache. Its old `inputTokens` counted cached tokens on one provider and not on the
+other, and the new one leaves them out on both, so keeping the name with another meaning would
+mislead whoever reads it. What a run costs depends on that split. Confirmed by the maintainer on
+2026-12-26; tracked in [#11](https://github.com/Mikode13/harness-cli/issues/11).
+
+**Alternatives considered:**
+
+- **Keeping `claude` and `codex` as aliases for a while.** Rejected: the release is already breaking
+  for the `uro` command, and its one automated caller, the AI reviewer, pins its version.
+- **Two flat fields, with the cache added to `inputTokens`.** Rejected: it hides what decides the
+  cost.
+- **Zeros for a usage that was not reported.** Rejected: the run would look free.
+
+**Consequences:** the release is major. A caller names `anthropic` or `openai`, and reads
+`.tokens.inputTokens` after checking that `tokens` is not `null`.
+
+## Read the end of the input as the user stopping
+
+**Decision:** when stdin ends, the pending prompt and every later one end as an idle Ctrl+C does,
+and the session closes with exit code `0`. A turn in progress finishes first. Lines a pipe sends
+ahead are kept for the next prompts, and what is typed at a terminal during a turn, with or
+without Enter, is dropped, so it never answers an approval asked later. A session is at a terminal
+only when both its input and its output are: readline cannot drop a half-typed line otherwise, so
+`uro | tee session.log` denies approvals as piped input does.
+
+**Context:** the session asked a closed readline again and again, which filled stderr
+([#9](https://github.com/Mikode13/harness-cli/issues/9)). The prompt adapter comes from the
+harness's own development CLI, which had solved it.
+
+**Consequences:** a pipe can drive a session, one prompt per line. It can never approve a
+destructive call or answer an agent's question: those lines were written before anyone knew what
+would be asked, so the approval is denied and the agent decides.
