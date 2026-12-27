@@ -57,6 +57,21 @@ describe('PromptEmitter', () => {
 		prompts.close();
 	});
 
+	it('drops what a terminal typed without Enter before a question, wherever the cursor is', async () => {
+		const input = Object.assign(new PassThrough(), { isTTY: true, setRawMode: () => undefined });
+		const output = Object.assign(new PassThrough(), { isTTY: true, columns: 80 });
+		const prompts = new PromptEmitter({ input, output });
+		const left = '\u001b[D';
+		input.write(`yes${left}${left}`);
+		await new Promise(resolve => setImmediate(resolve));
+
+		const answer = prompts.emit('Allow it? ', signal);
+		input.write('n\r');
+
+		await expect(answer).resolves.toBe('n');
+		prompts.close();
+	});
+
 	it('withdraws a question when its signal aborts, and keeps answering later ones', async () => {
 		const { input, prompts } = emitter();
 		const controller = new AbortController();

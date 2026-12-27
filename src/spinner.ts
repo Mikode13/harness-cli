@@ -1,5 +1,10 @@
 import { clearLine, cursorTo } from 'node:readline';
 
+// What a terminal shows in two cells: East Asian wide characters and emoji. Node exports no measure of
+// its own, and counting one too many only cuts the line a little earlier.
+const wideCharacter =
+	/[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6\u{1f000}-\u{1faff}\u{20000}-\u{3fffd}]|\p{Emoji_Presentation}/u;
+
 /**
  * One spinner frame, cut to the terminal's width: a longer one would wrap, and clearing the line
  * would leave its first part behind. An unknown width is left unbounded, since there is no safe
@@ -14,7 +19,14 @@ export function formatSpinnerLine(
 	if (columns === undefined) return line;
 
 	const width = Number.isFinite(columns) ? Math.max(0, Math.floor(columns)) : 0;
-	return Array.from(line).slice(0, width).join('');
+	let cells = 0;
+	let shown = '';
+	for (const character of line) {
+		cells += wideCharacter.test(character) ? 2 : 1;
+		if (cells > width) break;
+		shown += character;
+	}
+	return shown;
 }
 
 export class Spinner {

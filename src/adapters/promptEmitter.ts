@@ -26,7 +26,7 @@ export class PromptEmitter implements IPromptEmitter {
 	private closed = false;
 	/**
 	 * Piped lines that arrived while no question was asked, answered in order by the next ones.
-	 * A terminal's are dropped instead, as before: a "y" typed during a run must never answer
+	 * A terminal's are dropped instead, with or without Enter: a "y" typed during a run must never answer
 	 * the approval of a destructive call asked after it. Piped input never answers an approval
 	 * at all: the approver denies when nobody is at a terminal.
 	 */
@@ -66,7 +66,7 @@ export class PromptEmitter implements IPromptEmitter {
 				if (this.waiting !== waiting) return;
 				this.waiting = undefined;
 				// The question is withdrawn: what was typed so far at a terminal is not an answer.
-				if (this.rl.terminal) this.rl.write(null, { ctrl: true, name: 'u' });
+				this.dropTyped();
 				reject(abortReason(signal));
 			};
 			const waiting: Waiting = {
@@ -81,9 +81,18 @@ export class PromptEmitter implements IPromptEmitter {
 			};
 			this.waiting = waiting;
 			signal.addEventListener('abort', onAbort, { once: true });
+			// Typed before the question was shown, so it is no part of its answer.
+			this.dropTyped();
 			this.rl.setPrompt(prompt);
 			this.rl.prompt();
 		});
+	}
+
+	/** Empties the line being typed at a terminal, on both sides of the cursor. */
+	private dropTyped(): void {
+		if (!this.rl.terminal) return;
+		this.rl.write(null, { ctrl: true, name: 'e' });
+		this.rl.write(null, { ctrl: true, name: 'u' });
 	}
 
 	// Registering a 'SIGINT' listener on the readline instance keeps Node from closing it on

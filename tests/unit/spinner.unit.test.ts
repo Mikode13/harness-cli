@@ -14,6 +14,12 @@ describe('formatSpinnerLine', () => {
 		expect(formatSpinnerLine('⠋', 'abcdefgh', 1)).toBe('⠋');
 	});
 
+	it('counts a wide character as the two cells it takes', () => {
+		expect(formatSpinnerLine('⠋', '日本語の説明', 8)).toBe('⠋ 日本語');
+		expect(formatSpinnerLine('⠋', '日本語の説明', 7)).toBe('⠋ 日本');
+		expect(formatSpinnerLine('⠋', '🚀🚀 go', 6)).toBe('⠋ 🚀🚀');
+	});
+
 	it('handles the minimum widths and a spinner without a description', () => {
 		expect(formatSpinnerLine('⠋', 'abcdefgh', 0)).toBe('');
 		expect(formatSpinnerLine('⠋', undefined, 1)).toBe('⠋');
