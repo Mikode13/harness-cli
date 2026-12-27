@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { formatSpinnerLine } from '../../src/spinner.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Spinner, formatSpinnerLine } from '../../src/spinner.js';
 
 describe('formatSpinnerLine', () => {
 	it('does not truncate when the terminal width is unavailable', () => {
@@ -31,5 +31,36 @@ describe('formatSpinnerLine', () => {
 
 		expect(formatSpinnerLine('⠋', description, 30)).toBe('⠋ a changing terminal width');
 		expect(formatSpinnerLine('⠋', description, 10)).toBe('⠋ a changi');
+	});
+});
+
+describe('Spinner', () => {
+	const { isTTY } = process.stdout;
+
+	afterEach(() => {
+		process.stdout.isTTY = isTTY;
+		vi.useRealTimers();
+		vi.restoreAllMocks();
+	});
+
+	function written(terminal: boolean): string {
+		vi.useFakeTimers();
+		process.stdout.isTTY = terminal;
+		const write = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+		const spinner = new Spinner(['*']);
+
+		spinner.startSpinner('reading');
+		vi.advanceTimersByTime(200);
+		spinner.stopSpinner();
+
+		return write.mock.calls.map(([text]) => String(text)).join('');
+	}
+
+	it('draws its frames at a terminal', () => {
+		expect(written(true)).toContain('* reading');
+	});
+
+	it('writes nothing when the output is redirected', () => {
+		expect(written(false)).toBe('');
 	});
 });

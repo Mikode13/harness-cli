@@ -29,6 +29,7 @@ export function formatSpinnerLine(
 	return shown;
 }
 
+/** Animates only at a terminal: a redirected output would keep every frame. */
 export class Spinner {
 	private spinnerFrames: string[];
 	private spinnerFrame: number;
@@ -42,6 +43,7 @@ export class Spinner {
 
 	/** Starts the spinner, or changes what a running one describes. */
 	startSpinner(description?: string): void {
+		if (!process.stdout.isTTY) return;
 		this.description = description;
 		this.spinnerInterval ??= setInterval(() => {
 			cursorTo(process.stdout, 0);
@@ -58,6 +60,7 @@ export class Spinner {
 	}
 
 	stopSpinner(): void {
+		if (!process.stdout.isTTY) return;
 		clearInterval(this.spinnerInterval);
 		this.spinnerInterval = undefined;
 		this.description = undefined;

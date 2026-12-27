@@ -40,10 +40,11 @@ function clean(text: string): string {
 	return text.replace(escapeSequence, '').replace(controlCharacter, '');
 }
 
-// What `clean` removes, and the invisible characters that reorder or hide text without driving the
-// terminal: format characters, such as the bidirectional ones, and the line separators.
-// eslint-disable-next-line no-control-regex -- matching control characters is the point
-const hiddenCharacter = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029\p{Cf}]/gu;
+// Every character that leaves nothing to see, or changes how the ones around it look, by what Unicode
+// says of it rather than by a list that would miss some: controls, formats, private and unassigned
+// ones, spaces, those ignorable by default, and the blank braille pattern. The usual space and the line
+// feed stay, since they show as what they are.
+const hiddenCharacter = /(?![\n ])[\p{C}\p{Z}\p{Default_Ignorable_Code_Point}\u2800]/gu;
 
 /**
  * `text` with each character a terminal would act on or not show written as its code, such as
