@@ -6,7 +6,7 @@ describe('parseHarnessArgs', () => {
 	it('reads every agent option', () => {
 		const args = [
 			'--agent',
-			'codex',
+			'openai',
 			'--model',
 			'gpt-5.6-luna',
 			'--reasoning-effort',
@@ -16,7 +16,7 @@ describe('parseHarnessArgs', () => {
 
 		expect(parseHarnessArgs(args, { allowPositionals: false })).toEqual({
 			options: {
-				provider: 'codex',
+				provider: 'openai',
 				model: 'gpt-5.6-luna',
 				reasoningEffort: 'xhigh',
 				autoApprove: true,
@@ -35,7 +35,7 @@ describe('parseHarnessArgs', () => {
 	});
 
 	it('returns the positionals when the caller allows them', () => {
-		const { positionals } = parseHarnessArgs(['--agent', 'claude', 'review this diff'], {
+		const { positionals } = parseHarnessArgs(['--agent', 'anthropic', 'review this diff'], {
 			allowPositionals: true,
 		});
 

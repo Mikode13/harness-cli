@@ -9,7 +9,7 @@
 		"url": "git+https://github.com/Mikode13/harness-cli.git"
 	},
 	"bin": {
-		"harness-cli": "dist/cli.js"
+		"uro": "dist/cli.js"
 	},
 	"files": [
 		"dist"
@@ -43,7 +43,8 @@
 		"build:tui": "pnpm --dir tui run build"
 	},
 	"dependencies": {
-		"@mikode13/harness": "1.0.0"
+		"@mikode13/harness": "15.0.0",
+		"zod": "^4.4.3"
 	},
 	"devDependencies": {
 		"@mikode13/code-quality": "1.0.0",

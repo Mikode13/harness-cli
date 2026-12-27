@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -43,15 +43,19 @@ describe('single-turn run through the harness', () => {
 	it('prints the Claude answer as one JSON line on stdout and exits with 0', async () => {
 		claudeSdk.respond('APPROVE');
 
-		await expect(dispatch(['single-turn', '--agent', 'claude', 'review this diff'])).resolves.toBe(
-			0,
-		);
+		await expect(
+			dispatch(['single-turn', '--agent', 'anthropic', 'review this diff']),
+		).resolves.toBe(0);
 
 		expect(result()).toEqual({
 			response: 'APPROVE',
-			inputTokens: 120,
-			outputTokens: 30,
-			duration: 1.5,
+			tokens: {
+				inputTokens: 120,
+				readCacheTokens: 900,
+				writtenCacheTokens: 60,
+				outputTokens: 30,
+			},
+			duration: expect.any(Number) as number,
 		});
 		expect(claudeSdk.calls.map(call => call.prompt)).toEqual(['review this diff']);
 	});
@@ -59,14 +63,18 @@ describe('single-turn run through the harness', () => {
 	it('prints the Codex answer as one JSON line on stdout and exits with 0', async () => {
 		codexSdk.respond('REQUEST_CHANGES');
 
-		await expect(dispatch(['single-turn', '--agent', 'codex', 'review this diff'])).resolves.toBe(
+		await expect(dispatch(['single-turn', '--agent', 'openai', 'review this diff'])).resolves.toBe(
 			0,
 		);
 
 		expect(result()).toMatchObject({
 			response: 'REQUEST_CHANGES',
-			inputTokens: 200,
-			outputTokens: 40,
+			tokens: {
+				inputTokens: 120,
+				readCacheTokens: 50,
+				writtenCacheTokens: 30,
+				outputTokens: 40,
+			},
 		});
 		expect(codexSdk.prompts).toEqual(['review this diff']);
 	});
@@ -77,7 +85,7 @@ describe('single-turn run through the harness', () => {
 		claudeSdk.respond('APPROVE');
 
 		await expect(
-			dispatch(['single-turn', '--agent', 'claude', '--prompt-file', path]),
+			dispatch(['single-turn', '--agent', 'anthropic', '--prompt-file', path]),
 		).resolves.toBe(0);
 
 		expect(claudeSdk.calls.map(call => call.prompt)).toEqual(['review this diff from a file']);
@@ -94,7 +102,7 @@ describe('single-turn run through the harness', () => {
 
 		try {
 			await expect(
-				dispatch(['single-turn', '--agent', 'claude', '--prompt-file', '-']),
+				dispatch(['single-turn', '--agent', 'anthropic', '--prompt-file', '-']),
 			).resolves.toBe(0);
 		} finally {
 			if (stdinDescriptor) Object.defineProperty(process, 'stdin', stdinDescriptor);
@@ -111,7 +119,7 @@ describe('single-turn run through the harness', () => {
 		claudeSdk.respond('APPROVE');
 
 		await expect(
-			dispatch(['single-turn', '--agent', 'claude', '--prompt-file', path]),
+			dispatch(['single-turn', '--agent', 'anthropic', '--prompt-file', path]),
 		).resolves.toBe(0);
 
 		expect(claudeSdk.calls.map(call => call.prompt)).toEqual([prompt]);
@@ -120,7 +128,7 @@ describe('single-turn run through the harness', () => {
 	it('writes progress to stderr only', async () => {
 		claudeSdk.respond('APPROVE', { reasoning: 'checking the retry policy' });
 
-		await dispatch(['single-turn', '--agent', 'claude', 'review this diff']);
+		await dispatch(['single-turn', '--agent', 'anthropic', 'review this diff']);
 
 		expect(output.stderr()).toContain('checking the retry policy');
 		expect(output.stdout()).not.toContain('checking the retry policy');
@@ -131,9 +139,9 @@ describe('single-turn run through the harness', () => {
 		claudeSdk.fail();
 		claudeSdk.respond('APPROVE');
 
-		await expect(dispatch(['single-turn', '--agent', 'claude', 'review this diff'])).resolves.toBe(
-			0,
-		);
+		await expect(
+			dispatch(['single-turn', '--agent', 'anthropic', 'review this diff']),
+		).resolves.toBe(0);
 
 		expect(claudeSdk.calls).toHaveLength(2);
 		expect(output.stderr()).toContain('Attempt 1/3 failed; retrying');
@@ -148,7 +156,7 @@ describe('single-turn options reach the provider', () => {
 		await dispatch([
 			'single-turn',
 			'--agent',
-			'claude',
+			'anthropic',
 			'--model',
 			'sonnet',
 			'--reasoning-effort',
@@ -158,7 +166,7 @@ describe('single-turn options reach the provider', () => {
 		]);
 
 		expect(claudeSdk.calls[0]?.options).toMatchObject({
-			model: 'sonnet',
+			model: expect.stringContaining('sonnet') as string,
 			effort: 'low',
 			permissionMode: 'bypassPermissions',
 		});
@@ -167,9 +175,12 @@ describe('single-turn options reach the provider', () => {
 	it('keeps the provider defaults and its permission prompts without options', async () => {
 		claudeSdk.respond('APPROVE');
 
-		await dispatch(['single-turn', '--agent', 'claude', 'review this diff']);
+		await dispatch(['single-turn', '--agent', 'anthropic', 'review this diff']);
 
-		expect(claudeSdk.calls[0]?.options).toMatchObject({ model: 'opus', effort: 'high' });
+		expect(claudeSdk.calls[0]?.options).toMatchObject({
+			model: expect.stringContaining('opus') as string,
+			effort: 'high',
+		});
 		expect(claudeSdk.calls[0]?.options).not.toHaveProperty('permissionMode');
 	});
 
@@ -179,7 +190,7 @@ describe('single-turn options reach the provider', () => {
 		await dispatch([
 			'single-turn',
 			'--agent',
-			'codex',
+			'openai',
 			'--model',
 			'gpt-5.6-luna',
 			'--reasoning-effort',
@@ -205,7 +216,7 @@ describe('single-turn failures', () => {
 			dispatch([
 				'single-turn',
 				'--agent',
-				'claude',
+				'anthropic',
 				'--prompt-file',
 				join(temporaryDirectory, 'missing.txt'),
 			]),
@@ -220,12 +231,12 @@ describe('single-turn failures', () => {
 	it.each([
 		[
 			'a model of another provider',
-			['--agent', 'claude', '--model', 'gpt-5.6-sol'],
+			['--agent', 'anthropic', '--model', 'gpt-5.6-sol'],
 			'"gpt-5.6-sol" is not a Claude model',
 		],
 		[
 			'a reasoning effort the model does not support',
-			['--agent', 'codex', '--model', 'gpt-5.6-luna', '--reasoning-effort', 'ultra'],
+			['--agent', 'openai', '--model', 'gpt-5.6-luna', '--reasoning-effort', 'ultra'],
 			'"gpt-5.6-luna" does not support the "ultra" reasoning effort',
 		],
 	])(
@@ -244,7 +255,7 @@ describe('single-turn failures', () => {
 	it('exits with 1 and prints no result when the provider fails the turn', async () => {
 		codexSdk.failTurn('the model is overloaded');
 
-		await expect(dispatch(['single-turn', '--agent', 'codex', 'review this diff'])).resolves.toBe(
+		await expect(dispatch(['single-turn', '--agent', 'openai', 'review this diff'])).resolves.toBe(
 			1,
 		);
 
@@ -255,12 +266,12 @@ describe('single-turn failures', () => {
 
 describe('single-turn cancellation', () => {
 	it.each([
-		['claude', 'SIGINT'],
-		['claude', 'SIGTERM'],
-		['codex', 'SIGINT'],
-		['codex', 'SIGTERM'],
+		['anthropic', 'SIGINT'],
+		['anthropic', 'SIGTERM'],
+		['openai', 'SIGINT'],
+		['openai', 'SIGTERM'],
 	] as const)('cancels a %s run on %s and exits with 1', async (agent, signal) => {
-		if (agent === 'claude') {
+		if (agent === 'anthropic') {
 			claudeSdk.runUntilClosed();
 		} else {
 			codexSdk.runUntilAborted();
@@ -279,5 +290,20 @@ describe('single-turn cancellation', () => {
 		await expect(run).resolves.toBe(1);
 		expect(output.stdout()).toBe('');
 		expect(output.stderr()).toBe('reading the repository\nCancelled.\n');
+	});
+});
+
+describe('the installed command', () => {
+	it('is installed as uro, and its usage names it', async () => {
+		const manifest = JSON.parse(
+			await readFile(new URL('../../package.json', import.meta.url), 'utf8'),
+		) as { bin?: unknown };
+		expect(manifest.bin).toEqual({ uro: 'dist/cli.js' });
+
+		await expect(dispatch(['single-turn', 'review this diff'])).resolves.toBe(2);
+
+		expect(output.stderr()).toContain('uro single-turn --agent <agent>');
+		expect(output.stderr()).not.toContain('harness-cli');
+		expect(output.stdout()).toBe('');
 	});
 });

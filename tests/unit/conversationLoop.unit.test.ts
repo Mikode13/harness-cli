@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Agent, AgentResponse, ProgressEvent } from '@mikode13/harness';
-import { UnrecoverableError } from '@mikode13/harness';
+import { RecoverableError, UnrecoverableError } from '@mikode13/harness';
 import { ConversationLoop } from '../../src/conversationLoop.js';
 
 type EmitResult = string | { error: unknown };
@@ -19,14 +19,13 @@ function createPromptEmitter(...replies: EmitResult[]) {
 }
 
 function createOutput() {
-	return { print: vi.fn(), printError: vi.fn() };
+	return { print: vi.fn(), printStyled: vi.fn(), printError: vi.fn() };
 }
 
 function response(overrides: Partial<AgentResponse> = {}): AgentResponse {
 	return {
 		response: 'answer',
-		inputTokens: 3,
-		outputTokens: 5,
+		tokens: { inputTokens: 3, readCacheTokens: 7, writtenCacheTokens: 2, outputTokens: 5 },
 		duration: 2,
 		...overrides,
 	};
@@ -43,8 +42,8 @@ describe('ConversationLoop', () => {
 		const progress: ProgressEvent = { type: 'reasoning', message: 'thinking' };
 		const callback = vi.fn();
 		const agent: Agent = {
-			run: vi.fn((...args: Parameters<Agent['run']>) => {
-				args[2](progress);
+			run: vi.fn((...[, options]: Parameters<Agent['run']>) => {
+				options.onProgress?.(progress);
 				return Promise.resolve(response());
 			}),
 		};
@@ -56,6 +55,8 @@ describe('ConversationLoop', () => {
 		expect(output.print).toHaveBeenCalledWith('usage:');
 		expect(output.print).toHaveBeenCalledWith('duration: 2s');
 		expect(output.print).toHaveBeenCalledWith('inputTokens: 3');
+		expect(output.print).toHaveBeenCalledWith('readCacheTokens: 7');
+		expect(output.print).toHaveBeenCalledWith('writtenCacheTokens: 2');
 		expect(output.print).toHaveBeenCalledWith('outputTokens: 5');
 	});
 
@@ -71,6 +72,30 @@ describe('ConversationLoop', () => {
 		expect(eventTypes).toEqual(['turnStarted', 'turnEnded']);
 	});
 
+	it('ends the turn before printing its usage, so the spinner is off that line', async () => {
+		const promptEmitter = createPromptEmitter('hello', { error: abortError() });
+		const output = createOutput();
+		const callback = vi.fn();
+		const agent: Agent = { run: vi.fn().mockResolvedValue(response()) };
+
+		await new ConversationLoop(agent, callback, promptEmitter, output).start();
+
+		expect(callback).toHaveBeenLastCalledWith({ type: 'turnEnded' });
+		expect(callback.mock.invocationCallOrder.at(-1)).toBeLessThan(
+			output.print.mock.invocationCallOrder[0] ?? 0,
+		);
+	});
+
+	it('starts no turn for a blank line', async () => {
+		const promptEmitter = createPromptEmitter('', '  ', { error: abortError() });
+		const run = vi.fn();
+
+		await new ConversationLoop({ run }, vi.fn(), promptEmitter, createOutput()).start();
+
+		expect(run).not.toHaveBeenCalled();
+		expect(promptEmitter.emit).toHaveBeenCalledTimes(3);
+	});
+
 	it('still emits turnEnded when the agent run fails', async () => {
 		const promptEmitter = createPromptEmitter('hello', { error: abortError() });
 		const callback = vi.fn();
@@ -83,15 +108,56 @@ describe('ConversationLoop', () => {
 		expect(eventTypes).toEqual(['turnStarted', 'turnEnded']);
 	});
 
-	it('does not print usage when the agent has no response', async () => {
+	it('says the usage is unknown when the provider did not report it', async () => {
 		const promptEmitter = createPromptEmitter('hello', { error: abortError() });
 		const output = createOutput();
-		const agent: Agent = { run: vi.fn().mockResolvedValue(undefined) };
+		const agent: Agent = { run: vi.fn().mockResolvedValue({ response: 'answer', duration: 2 }) };
 		const loop = new ConversationLoop(agent, vi.fn(), promptEmitter, output);
 
 		await loop.start();
 
-		expect(output.print).not.toHaveBeenCalled();
+		expect(output.print).toHaveBeenCalledWith('tokens: unknown, a call did not report its usage');
+		expect(output.print).not.toHaveBeenCalledWith(expect.stringContaining('inputTokens'));
+	});
+
+	it('prints what a failed run spent before failing', async () => {
+		const promptEmitter = createPromptEmitter('hello', { error: abortError() });
+		const output = createOutput();
+		const failure = new RecoverableError('overloaded', {
+			cause: 'busy',
+			tokens: { inputTokens: 11, readCacheTokens: 0, writtenCacheTokens: 0, outputTokens: 1 },
+		});
+		const agent: Agent = { run: vi.fn().mockRejectedValue(failure) };
+		const loop = new ConversationLoop(agent, vi.fn(), promptEmitter, output);
+
+		await loop.start();
+
+		expect(output.print).toHaveBeenCalledWith('usage before the failure:');
+		expect(output.print).toHaveBeenCalledWith('inputTokens: 11');
+		expect(output.printError).toHaveBeenCalledWith(failure);
+	});
+
+	it('gives every run who answers its approvals and questions', async () => {
+		const promptEmitter = createPromptEmitter('hello', { error: abortError() });
+		const run = vi.fn().mockResolvedValue(response());
+		const answering = { approve: vi.fn(), ask: vi.fn() };
+		const loop = new ConversationLoop({ run }, vi.fn(), promptEmitter, createOutput(), answering);
+
+		await loop.start();
+
+		expect(run).toHaveBeenCalledWith('hello', expect.objectContaining(answering));
+	});
+
+	it('takes a run that timed out as cancelled, and asks for the next prompt', async () => {
+		const promptEmitter = createPromptEmitter('hello', { error: abortError() });
+		const output = createOutput();
+		const run = vi.fn().mockRejectedValue(new DOMException('Timed out', 'TimeoutError'));
+		const loop = new ConversationLoop({ run }, vi.fn(), promptEmitter, output);
+
+		await loop.start();
+
+		expect(output.printError).not.toHaveBeenCalled();
+		expect(promptEmitter.emit).toHaveBeenCalledTimes(2);
 	});
 
 	it('exits immediately on an interrupt while idle at the prompt', async () => {
@@ -99,7 +165,7 @@ describe('ConversationLoop', () => {
 		const run = vi.fn();
 		const loop = new ConversationLoop({ run }, vi.fn(), promptEmitter, createOutput());
 
-		await loop.start();
+		await expect(loop.start()).resolves.toBe('closed');
 
 		expect(promptEmitter.emit).toHaveBeenCalledOnce();
 		expect(run).not.toHaveBeenCalled();
@@ -123,7 +189,7 @@ describe('ConversationLoop', () => {
 		const agent: Agent = { run: vi.fn().mockRejectedValue(failure) };
 		const loop = new ConversationLoop(agent, vi.fn(), promptEmitter, output);
 
-		await loop.start();
+		await expect(loop.start()).resolves.toBe('failed');
 
 		expect(output.printError).toHaveBeenCalledWith(failure);
 		expect(promptEmitter.emit).toHaveBeenCalledOnce();

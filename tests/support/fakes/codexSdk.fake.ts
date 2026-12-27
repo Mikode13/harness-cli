@@ -82,7 +82,13 @@ export const codexSdk = {
 				completed({ id: 'item-2', type: 'agent_message', text: answer }),
 				{
 					type: 'turn.completed',
-					usage: { input_tokens: 200, cached_input_tokens: 0, output_tokens: 40 },
+					// Codex counts the cached and the written tokens inside input_tokens.
+					usage: {
+						input_tokens: 200,
+						cached_input_tokens: 50,
+						cache_write_input_tokens: 30,
+						output_tokens: 40,
+					},
 				},
 			],
 		});
