@@ -1,4 +1,4 @@
-import type { Agent, Approver, Asker, Callback, Tokens } from '@mikode13/harness';
+import type { Agent, AgentResponse, Approver, Asker, Callback, Tokens } from '@mikode13/harness';
 import { RecoverableError, UnrecoverableError, isAbortError } from '@mikode13/harness';
 import type { IPromptEmitter } from './promptEmitter.ts';
 import type { IOutput } from './output.ts';
@@ -31,27 +31,24 @@ export class ConversationLoop {
 		this.answering = answering;
 	}
 
-	async start(): Promise<void> {
-		// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- deliberate infinite loop, exited via `break` on an idle interrupt or an unrecoverable error
+	/** Asks for prompts until the user leaves, or a failure no later turn can recover from. */
+	async start(): Promise<'closed' | 'failed'> {
+		// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- deliberate infinite loop, exited on an idle interrupt or an unrecoverable error
 		while (true) {
 			let prompt: string;
 			try {
 				this.abortController = new AbortController();
 				prompt = await this.promptEmitter.emit('> ', this.abortController.signal);
 			} catch (error) {
-				if (isAbortError(error)) break;
+				if (isAbortError(error)) return 'closed';
 				this.output.printError(error);
 				continue;
 			}
 
-			this.callback({ type: 'turnStarted' });
+			if (prompt.trim() === '') continue;
+
 			try {
-				this.abortController = new AbortController();
-				const { duration, tokens } = await this.agent.run(prompt, {
-					...this.answering,
-					signal: this.abortController.signal,
-					onProgress: this.callback,
-				});
+				const { duration, tokens } = await this.runTurn(prompt);
 
 				this.output.print('usage:');
 				this.output.print(`duration: ${String(duration)}s`);
@@ -68,15 +65,24 @@ export class ConversationLoop {
 					this.printTokens(error.tokens);
 				}
 
-				if (error instanceof UnrecoverableError) {
-					this.output.printError(error);
-					break;
-				}
-
 				this.output.printError(error);
-			} finally {
-				this.callback({ type: 'turnEnded' });
+				if (error instanceof UnrecoverableError) return 'failed';
 			}
+		}
+	}
+
+	/** Ends the turn before its outcome is printed, so the spinner is off the line it goes on. */
+	private async runTurn(prompt: string): Promise<AgentResponse> {
+		this.callback({ type: 'turnStarted' });
+		try {
+			this.abortController = new AbortController();
+			return await this.agent.run(prompt, {
+				...this.answering,
+				signal: this.abortController.signal,
+				onProgress: this.callback,
+			});
+		} finally {
+			this.callback({ type: 'turnEnded' });
 		}
 	}
 

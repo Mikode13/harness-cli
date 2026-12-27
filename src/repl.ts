@@ -130,10 +130,11 @@ export class Repl {
 		this.spinner.startSpinner(this.progress.spinnerDescription());
 	};
 
-	async start(): Promise<void> {
+	/** Runs the session and returns the exit code for the process. */
+	async start(): Promise<number> {
 		// An open readline interface keeps the process alive, so it closes on failure too.
 		try {
-			await this.loop.start();
+			return (await this.loop.start()) === 'failed' ? 1 : 0;
 		} finally {
 			this.loop.close();
 		}

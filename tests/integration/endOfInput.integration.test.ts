@@ -2,6 +2,7 @@ import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dispatch } from '../../src/dispatch.js';
 import { claudeSdk } from '../support/fakes/claudeAgentSdk.fake.js';
+import { codexSdk } from '../support/fakes/codexSdk.fake.js';
 import { captureOutput, type CapturedOutput } from '../support/fixtures/output.fixture.js';
 
 // The end of the input is readline's own behavior, so unlike the rest of the interactive tests
@@ -14,6 +15,7 @@ let output: CapturedOutput;
 beforeEach(() => {
 	vi.restoreAllMocks();
 	claudeSdk.reset();
+	codexSdk.reset();
 	input = new PassThrough();
 	Object.defineProperty(process, 'stdin', { configurable: true, value: input });
 	output = captureOutput();
@@ -48,14 +50,25 @@ describe('interactive session whose input ends', () => {
 		expect(output.stderr()).toBe('');
 	});
 
-	it('answers each prompt with the next piped line', async () => {
+	it('answers each prompt with the next piped line, and skips a blank one', async () => {
 		claudeSdk.respond('First.');
 		claudeSdk.respond('Second.');
 
 		const session = dispatch(['--agent', 'anthropic']);
-		input.end('one\ntwo\n');
+		input.end('one\n\ntwo\n');
 
 		await expect(session).resolves.toBe(0);
 		expect(claudeSdk.calls.map(call => call.prompt)).toEqual(['one', 'two']);
+	});
+
+	it('exits with 1 when a failure ends it, and leaves the prompts after it', async () => {
+		codexSdk.failTurn('the model is gone');
+
+		const session = dispatch(['--agent', 'openai']);
+		input.end('one\ntwo\n');
+
+		await expect(session).resolves.toBe(1);
+		expect(codexSdk.prompts).toEqual(['one']);
+		expect(output.stderr()).toContain('Turn failed from codex sdk');
 	});
 });

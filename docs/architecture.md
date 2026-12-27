@@ -95,7 +95,11 @@ second Ctrl+C within three seconds closes the session.
 The end of the input, Ctrl+D or the end of a pipe, reads as the user stopping: the prompt adapter
 rejects the pending question, and every later one, with an `AbortError`. A turn in progress
 finishes first. Lines a pipe sent before they were asked for answer the next prompts in order,
-never an approval.
+never an approval. A blank line starts no turn.
+
+An approval shows as codes the characters a terminal would act on or not show, instead of removing
+them as other output does, so nothing of the call is hidden from whoever approves it. A failure that
+no later turn can recover from ends the session, which then exits with `1`.
 
 **Single-turn run.** `dispatch` selects `singleTurn.start`, which validates the provider and
 prompt source, installs signal handlers, and reads the prompt when it comes from a file or stdin.

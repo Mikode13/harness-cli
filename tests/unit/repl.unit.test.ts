@@ -8,7 +8,7 @@ import { CliUsageError } from '../../src/errors.js';
 import { Repl } from '../../src/repl.js';
 
 const loop = vi.hoisted(() => ({
-	start: vi.fn(() => Promise.resolve()),
+	start: vi.fn(() => Promise.resolve<'closed' | 'failed'>('closed')),
 	cancel: vi.fn(),
 	close: vi.fn(),
 }));
@@ -241,6 +241,13 @@ describe('interactive session lifecycle', () => {
 		report({ type: 'reasoning', message: 'inspecting the diff' });
 
 		expect(stdoutText()).toContain('inspecting the diff');
+	});
+
+	it('exits with 0 when the user leaves, and with 1 when a failure ended the session', async () => {
+		await expect(new Repl([]).start()).resolves.toBe(0);
+
+		loop.start.mockResolvedValueOnce('failed');
+		await expect(new Repl([]).start()).resolves.toBe(1);
 	});
 
 	it('closes the loop once it ends', async () => {

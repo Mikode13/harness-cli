@@ -40,6 +40,22 @@ function clean(text: string): string {
 	return text.replace(escapeSequence, '').replace(controlCharacter, '');
 }
 
+// What `clean` removes, and the invisible characters that reorder or hide text without driving the
+// terminal: format characters, such as the bidirectional ones, and the line separators.
+// eslint-disable-next-line no-control-regex -- matching control characters is the point
+const hiddenCharacter = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029\p{Cf}]/gu;
+
+/**
+ * `text` with each character a terminal would act on or not show written as its code, such as
+ * `\\u009d`. For what the user is about to approve, where removing one would hide what follows it.
+ */
+export function withVisibleControls(text: string): string {
+	return text.replace(hiddenCharacter, character => {
+		const code = character.codePointAt(0) ?? 0;
+		return code > 0xffff ? `\\u{${code.toString(16)}}` : `\\u${code.toString(16).padStart(4, '0')}`;
+	});
+}
+
 /** `value` with every string in it, however deep, cleaned by `withoutControlSequences`. */
 export function withoutControlSequencesIn<Value>(value: Value): Value {
 	return cleanValue(value) as Value;

@@ -48,7 +48,8 @@ pnpm works the same way, with `pnpm dlx` in place of `npx`. Installing globally 
 configures; without it pnpm fails with `ERR_PNPM_GLOBAL_BIN_DIR_NOT_IN_PATH`.
 
 Type a request at `>`. Press Ctrl+C while an agent is running to cancel that turn and return
-to the prompt. Press Ctrl+C twice within three seconds while idle, or Ctrl+D, to exit. Piped input
+to the prompt. A failure that no later turn can recover from ends the session with exit code `1`.
+Press Ctrl+C twice within three seconds while idle, or Ctrl+D, to exit. Piped input
 is read one prompt per line, and the session ends once the last one is answered.
 
 An agent that needs an approval or has a question asks at the prompt. The two Agent SDKs this

@@ -229,33 +229,12 @@ describe('ProgressEventFormatter', () => {
 		).toBe('<dim>  ✓ planner | readFile | README.md | 0 ms</dim>');
 	});
 
-	it('shows reasoning in full by default and only headings in abbreviated mode', () => {
-		const full = new ProgressEventFormatter();
-		expect(
-			plain(
-				full.format({
-					type: 'reasoning',
-					message: '**Planning inspection steps**\nThe body is omitted in short mode.',
-				}),
-			),
-		).toBe('**Planning inspection steps**\nThe body is omitted in short mode.');
+	it('shows reasoning in full', () => {
+		const message = '**Planning inspection steps**\nThen the body.';
 
-		const headings = new ProgressEventFormatter({ thinkingHeadings: true });
-		expect(
-			plain(
-				headings.format({
-					type: 'reasoning',
-					message: '**Planning inspection steps**\nThe body is omitted in short mode.',
-				}),
-			),
-		).toBe('∴ Planning inspection steps');
-		expect(
-			headings.format({
-				type: 'reasoning',
-				agent: 'planner',
-				message: 'No Markdown heading here.',
-			}),
-		).toBeUndefined();
+		expect(plain(new ProgressEventFormatter().format({ type: 'reasoning', message }))).toBe(
+			message,
+		);
 	});
 
 	it('clears pending calls when a turn is cancelled or ended', () => {

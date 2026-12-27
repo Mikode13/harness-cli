@@ -8,8 +8,6 @@ export type ProgressStyler = (format: StyleFormat, text: string) => string;
 export interface ProgressEventFormatterOptions {
 	/** Injected in tests and otherwise the wall clock. */
 	now?: () => number;
-	/** Show only bold Markdown headings from reasoning events. */
-	thinkingHeadings?: boolean;
 	/** Styles terminal text; defaults to Node's `styleText`. */
 	style?: ProgressStyler;
 }
@@ -45,7 +43,6 @@ const threadColors = ['cyan', 'magenta', 'yellow', 'green', 'blue'] as const;
  */
 export class ProgressEventFormatter {
 	private readonly now: () => number;
-	private readonly thinkingHeadings: boolean;
 	private readonly style: ProgressStyler;
 	private readonly pending = new Map<string, PendingTool>();
 	private readonly threads = new Map<string, StyleFormat>();
@@ -53,13 +50,8 @@ export class ProgressEventFormatter {
 	private readonly working = new Map<string, { label: string; startedAt: number }>();
 	private lastAgent: ProgressEvent['agent'];
 
-	constructor({
-		now = Date.now,
-		thinkingHeadings = false,
-		style = styleText,
-	}: ProgressEventFormatterOptions = {}) {
+	constructor({ now = Date.now, style = styleText }: ProgressEventFormatterOptions = {}) {
 		this.now = now;
-		this.thinkingHeadings = thinkingHeadings;
 		this.style = style;
 	}
 
@@ -74,7 +66,7 @@ export class ProgressEventFormatter {
 			case 'agentMessage':
 				return this.withRole(item.agent, item.message);
 			case 'reasoning':
-				return this.formatReasoning(item);
+				return this.withRole(item.agent, this.thinking(item.message));
 			case 'command':
 				if (!item.command) return undefined;
 				return this.withRole(item.agent, this.operational(this.commandLine(item)));
@@ -289,21 +281,6 @@ export class ProgressEventFormatter {
 		return [label, item.name, compact(item.summary ?? '')]
 			.filter((value): value is string => Boolean(value))
 			.join(' ');
-	}
-
-	private formatReasoning(item: Extract<ProgressEvent, { type: 'reasoning' }>): string | undefined {
-		if (!this.thinkingHeadings) {
-			return this.withRole(item.agent, this.thinking(item.message));
-		}
-
-		const headings = [...item.message.matchAll(/^\s*\*\*([^*\n]+)\*\*\s*$/gm)].map(
-			match => `∴ ${match[1] ?? ''}`,
-		);
-		// Heading mode is a filter, not a role announcement: a reasoning part without a
-		// Markdown heading must not produce any other text.
-		return headings.length > 0
-			? this.withRole(item.agent, this.thinking(headings.join('\n')))
-			: undefined;
 	}
 
 	private thinking(text: string): string {

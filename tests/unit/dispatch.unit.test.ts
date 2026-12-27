@@ -5,7 +5,7 @@ import { CliUsageError } from '../../src/errors.js';
 import { Repl } from '../../src/repl.js';
 import { start as startSingleTurn } from '../../src/singleTurn.js';
 
-const startRepl = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+const startRepl = vi.hoisted(() => vi.fn(() => Promise.resolve(0)));
 
 // Both modes reach a terminal or a provider, so these tests replace them and check only how the
 // command line and the outcome of a mode become an exit code.
@@ -40,6 +40,12 @@ describe('dispatch', () => {
 		expect(Repl).toHaveBeenCalledWith([]);
 		expect(startRepl).toHaveBeenCalledOnce();
 		expect(startSingleTurn).not.toHaveBeenCalled();
+	});
+
+	it('exits with the code the interactive session ended with', async () => {
+		startRepl.mockResolvedValueOnce(1);
+
+		await expect(dispatch([])).resolves.toBe(1);
 	});
 
 	it('passes options given without a command to the interactive session', async () => {
