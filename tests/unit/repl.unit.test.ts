@@ -16,6 +16,7 @@ const loop = vi.hoisted(() => ({
 const terminal = vi.hoisted(() => ({
 	interactive: true,
 	emit: vi.fn<(prompt: string, signal: AbortSignal) => Promise<string>>(),
+	dropTyped: vi.fn(),
 	close: vi.fn(),
 	onInterrupt: vi.fn<(listener: () => void) => () => void>(),
 }));
@@ -198,6 +199,17 @@ describe('interactive session approvals and questions', () => {
 		});
 
 		expect(terminal.emit).toHaveBeenCalledOnce();
+	});
+
+	it('drops what was already typed before printing the call to approve', async () => {
+		new Repl([]);
+		terminal.emit.mockResolvedValueOnce('y');
+
+		await answering().approve?.(deletion, signal);
+
+		expect(terminal.dropTyped.mock.invocationCallOrder[0]).toBeLessThan(
+			stdout.mock.invocationCallOrder[0] ?? 0,
+		);
 	});
 
 	it('asks the terminal what the agent asks', async () => {

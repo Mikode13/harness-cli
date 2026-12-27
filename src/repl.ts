@@ -60,20 +60,28 @@ export class Repl {
 		const approveInTerminal = createTerminalApprover(promptEmitter, this.output);
 		this.loop = new ConversationLoop(agent, this.callback, promptEmitter, this.output, {
 			ask: queued((questions: UserQuestion[], signal: AbortSignal) =>
-				this.whileAsking(() => askInTerminal(questions, signal)),
+				this.whileAsking(promptEmitter, () => askInTerminal(questions, signal)),
 			),
 			approve: queued(
 				rememberApprovals(
-					(request, signal) => this.whileAsking(() => approveInTerminal(request, signal)),
+					(request, signal) =>
+						this.whileAsking(promptEmitter, () => approveInTerminal(request, signal)),
 					{ key: approvalKey },
 				),
 			),
 		});
 	}
 
-	/** Keeps the spinner and the narration of agents still working off the user's question. */
-	private async whileAsking<Answer>(answer: () => Promise<Answer>): Promise<Answer> {
+	/**
+	 * Keeps the spinner, the narration of agents still working and what was already typed off the
+	 * user's question.
+	 */
+	private async whileAsking<Answer>(
+		promptEmitter: PromptEmitter,
+		answer: () => Promise<Answer>,
+	): Promise<Answer> {
 		this.spinner.stopSpinner();
+		promptEmitter.dropTyped();
 		this.asking = true;
 		try {
 			return await answer();

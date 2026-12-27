@@ -6,6 +6,8 @@ import { vi } from 'vitest';
  */
 export class FakeTerminal {
 	readonly terminal = true;
+	/** Nothing is ever typed without Enter. */
+	readonly line = '';
 	/** Every prompt the session showed, in order. */
 	readonly prompts: string[] = [];
 	closed = false;
@@ -46,11 +48,6 @@ export class FakeTerminal {
 		this.#waiting = true;
 		const typed = this.#typed.shift();
 		if (typed !== undefined) this.type(typed);
-	}
-
-	/** Only ever asked to erase the line of a withdrawn question. */
-	write(): void {
-		this.#waiting = false;
 	}
 
 	on(event: string, listener: (line: string) => void): this {

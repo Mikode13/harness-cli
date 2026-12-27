@@ -39,7 +39,9 @@ export class PromptEmitter implements IPromptEmitter {
 		output = process.stdout,
 	}: { input?: NodeJS.ReadableStream; output?: NodeJS.WritableStream } = {}) {
 		this.rl = readline.createInterface({ input, output });
-		this.interactive = (input as { isTTY?: boolean }).isTTY === true;
+		// Readline edits the line only when the output is a terminal too. Without that, what was typed
+		// before a question cannot be dropped, so nothing typed may answer an approval.
+		this.interactive = (input as { isTTY?: boolean }).isTTY === true && this.rl.terminal;
 		this.rl.on('line', line => {
 			const waiting = this.waiting;
 			this.waiting = undefined;
@@ -79,20 +81,25 @@ export class PromptEmitter implements IPromptEmitter {
 					reject(error);
 				},
 			};
-			this.waiting = waiting;
-			signal.addEventListener('abort', onAbort, { once: true });
 			// Typed before the question was shown, so it is no part of its answer.
 			this.dropTyped();
+			this.waiting = waiting;
+			signal.addEventListener('abort', onAbort, { once: true });
 			this.rl.setPrompt(prompt);
-			this.rl.prompt();
+			// Keeps the cursor after a piped line that has not ended yet.
+			this.rl.prompt(true);
 		});
 	}
 
-	/** Empties the line being typed at a terminal, on both sides of the cursor. */
-	private dropTyped(): void {
-		if (!this.rl.terminal) return;
-		this.rl.write(null, { ctrl: true, name: 'e' });
-		this.rl.write(null, { ctrl: true, name: 'u' });
+	/**
+	 * Drops the line being typed at a terminal while no question is asked. Call it before printing
+	 * what a question is about. The line is ended with Enter, which nobody waits for, because
+	 * erasing it makes readline clear the rows below, where something may have been printed since.
+	 * The dropped line stays in the history, one arrow up.
+	 */
+	dropTyped(): void {
+		if (!this.interactive || this.closed || this.rl.line === '') return;
+		this.rl.write(null, { name: 'return' });
 	}
 
 	// Registering a 'SIGINT' listener on the readline instance keeps Node from closing it on

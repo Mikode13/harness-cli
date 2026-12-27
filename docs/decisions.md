@@ -202,8 +202,10 @@ mislead whoever reads it. What a run costs depends on that split. Confirmed by t
 
 **Decision:** when stdin ends, the pending prompt and every later one end as an idle Ctrl+C does,
 and the session closes with exit code `0`. A turn in progress finishes first. Lines a pipe sends
-ahead are kept for the next prompts, and what is typed at a terminal during a turn, with or without Enter, is dropped, so it
-never answers an approval asked later.
+ahead are kept for the next prompts, and what is typed at a terminal during a turn, with or
+without Enter, is dropped, so it never answers an approval asked later. A session is at a terminal
+only when both its input and its output are: readline cannot drop a half-typed line otherwise, so
+`uro | tee session.log` denies approvals as piped input does.
 
 **Context:** the session asked a closed readline again and again, which filled stderr
 ([#9](https://github.com/Mikode13/harness-cli/issues/9)). The prompt adapter comes from the
