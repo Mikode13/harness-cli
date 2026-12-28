@@ -55,6 +55,15 @@ export class FakeTerminal {
 		return this;
 	}
 
+	off(event: string, listener: (line: string) => void): this {
+		const listeners = this.#listeners.get(event) ?? [];
+		this.#listeners.set(
+			event,
+			listeners.filter(other => other !== listener),
+		);
+		return this;
+	}
+
 	close(): void {
 		this.closed = true;
 		this.#emit('close');

@@ -37,6 +37,7 @@ function buildAgent(args: readonly string[]): Agent {
 
 export class Repl {
 	private readonly loop: ConversationLoop;
+	private readonly promptEmitter: PromptEmitter;
 	private readonly output: IOutput = new Output();
 	private readonly spinner = new Spinner();
 	private readonly progress = new ProgressEventFormatter();
@@ -51,6 +52,7 @@ export class Repl {
 		// process alive.
 		const agent = buildAgent(args);
 		const promptEmitter = new PromptEmitter();
+		this.promptEmitter = promptEmitter;
 		promptEmitter.onInterrupt(this.onCancel);
 
 		// Agents working at once take turns at the one terminal. The memory outside of the turn
@@ -138,8 +140,20 @@ export class Repl {
 		this.spinner.startSpinner(this.progress.spinnerDescription());
 	};
 
+	/**
+	 * Closes the session when whoever read its output is gone, such as a `tee` that the same Ctrl+C
+	 * ended: nobody would see another prompt.
+	 */
+	private readonly onOutputError = (error: NodeJS.ErrnoException): void => {
+		if (error.code !== 'EPIPE') throw error;
+		this.loop.cancel();
+		this.promptEmitter.close();
+	};
+
 	/** Runs the session and returns the exit code for the process. */
 	async start(): Promise<number> {
+		// Kept after the session ends, since its last line can fail too.
+		process.stdout.on('error', this.onOutputError);
 		// An open readline interface keeps the process alive, so it closes on failure too.
 		try {
 			return (await this.loop.start()) === 'failed' ? 1 : 0;
