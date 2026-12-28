@@ -90,7 +90,9 @@ orchestrator before opening readline. `ConversationLoop` reads a prompt, starts 
 the prompt, abort signal, progress callback and the terminal's approver and asker to `Agent.run`,
 reports usage, and returns to the prompt. While the user answers an approval or a question, what
 other agents narrate is held and printed after it. Ctrl+C aborts an active turn; while idle, a
-second Ctrl+C within three seconds closes the session.
+second Ctrl+C within three seconds closes the session. With the output redirected, readline does not
+read the keys, so the prompt adapter takes the process's `SIGINT` instead. The session also closes
+when whoever read its output is gone.
 
 The end of the input, Ctrl+D or the end of a pipe, reads as the user stopping: the prompt adapter
 rejects the pending question, and every later one, with an `AbortError`. A turn in progress
