@@ -123,7 +123,9 @@ export class PromptEmitter implements IPromptEmitter {
 		return stop;
 	}
 
+	/** Ends the session: unlike the end of the input, it leaves no line to answer a later question. */
 	close(): void {
+		this.lines.length = 0;
 		this.rl.close();
 	}
 }

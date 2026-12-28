@@ -62,6 +62,21 @@ describe('interactive session whose input ends', () => {
 		expect(claudeSdk.calls.map(call => call.prompt)).toEqual(['one', 'two']);
 	});
 
+	it('starts no turn for the lines left when nobody reads its output anymore', async () => {
+		codexSdk.runUntilAborted();
+		codexSdk.respond('Nobody reads this.');
+		const session = dispatch(['--agent', 'openai']);
+		input.end('one\ntwo\nthree\n');
+		await vi.waitFor(() => {
+			expect(codexSdk.prompts).toEqual(['one']);
+		});
+
+		process.stdout.emit('error', Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }));
+
+		await expect(session).resolves.toBe(0);
+		expect(codexSdk.prompts).toEqual(['one']);
+	});
+
 	it('exits with 1 when a failure ends it, and leaves the prompts after it', async () => {
 		codexSdk.failTurn('the model is gone');
 
