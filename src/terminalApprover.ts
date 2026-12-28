@@ -31,13 +31,11 @@ export function createTerminalApprover(promptEmitter: IPromptEmitter, output: IO
 			return { approved: false, reason: 'Nobody was at a terminal to approve it' };
 		}
 
+		// Apart from the question: readline would redraw one wider than the terminal over other lines.
+		output.print(`"Always" allows ${alwaysScope(request)}.`);
+
 		for (;;) {
-			const answer = (
-				await promptEmitter.emit(
-					`Allow it? [y]es, [a]lways (${alwaysScope(request)}), [n]o: `,
-					signal,
-				)
-			)
+			const answer = (await promptEmitter.emit('Allow it? [y]es, [a]lways, [n]o: ', signal))
 				.trim()
 				.toLowerCase();
 
