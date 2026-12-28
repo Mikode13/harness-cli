@@ -21,6 +21,7 @@ describe('parseHarnessArgs', () => {
 				reasoningEffort: 'xhigh',
 				autoApprove: true,
 				promptFile: undefined,
+				readOnly: undefined,
 			},
 			positionals: [],
 		});
@@ -47,6 +48,12 @@ describe('parseHarnessArgs', () => {
 			parseHarnessArgs(['--prompt-file', 'prompt.txt'], { allowPositionals: true }).options
 				.promptFile,
 		).toBe('prompt.txt');
+	});
+
+	it('reads the folder of a read-only run', () => {
+		expect(
+			parseHarnessArgs(['--read-only', 'checkout'], { allowPositionals: true }).options.readOnly,
+		).toBe('checkout');
 	});
 
 	it.each([

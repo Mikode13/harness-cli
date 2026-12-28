@@ -16,12 +16,17 @@ const exitConfirmationWindowMs = 3000;
 
 /** `--agent` talks to one agent directly; without it the session runs the orchestrator. */
 function buildAgent(args: readonly string[]): Agent {
-	const { provider, model, reasoningEffort, autoApprove, promptFile } = parseHarnessArgs(args, {
-		allowPositionals: false,
-	}).options;
+	const { provider, model, reasoningEffort, autoApprove, promptFile, readOnly } = parseHarnessArgs(
+		args,
+		{ allowPositionals: false },
+	).options;
 
 	if (promptFile !== undefined) {
 		throw new CliUsageError('--prompt-file is only available with single-turn');
+	}
+
+	if (readOnly !== undefined) {
+		throw new CliUsageError('--read-only is only available with single-turn');
 	}
 
 	if (!provider) {

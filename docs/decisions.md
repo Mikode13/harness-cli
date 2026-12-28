@@ -214,3 +214,31 @@ harness's own development CLI, which had solved it.
 **Consequences:** a pipe can drive a session, one prompt per line. It can never approve a
 destructive call or answer an agent's question: those lines were written before anyone knew what
 would be asked, so the approval is denied and the agent decides.
+
+## Let a single turn read one folder, and publish what it read
+
+**Decision:** `single-turn --read-only <folder>` runs the agent with the harness's
+`readOnly: { root }`: it can read, list and search that folder, and nothing else. It is refused beside
+`--auto-approve`. The JSON of such a run adds `filesRead`, the real paths of the files the agent
+opened from that folder, and `compactions`, how many times its context was compacted. Without the
+option, the JSON has the same fields as before.
+
+**Context:** the AI reviewer must not let the agent write, so it sent the diff and every reviewed
+file in one prompt, which has a size limit that a large pull request passes. Compaction cannot help
+a single message: the agent has to read over several steps. The reviewer also has to say what a
+review covered, and what the agent says of itself is no evidence of that. Tracked in
+[#31](https://github.com/Mikode13/harness-cli/issues/31); the maintainer decided on 2026-12-26 that the
+reviewer stays on the Claude subscription, which is why the limit is the one for the Agent SDK.
+
+**Alternatives considered:**
+
+- **Having the caller read the files from the progress on stderr.** Rejected: that text is for a
+  person and is not part of the published contract.
+- **Publishing the two fields on every run.** Rejected: only the Claude engine names the file a call
+  read, so an empty list on `openai` would look like a run that read nothing.
+- **Listing the files a search returned.** Rejected: a match shows a line, not the file, so the list
+  would claim more than the agent saw.
+
+**Consequences:** the release is a minor one. The option works on `anthropic` only: Codex's read-only
+sandbox lets a command read anywhere, and the harness refuses to hold it to a folder. `filesRead`
+does not say whether a file was read whole.

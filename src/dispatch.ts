@@ -13,7 +13,9 @@ Options:
                       session runs the plan → execute → review workflow.
   --model             A model the agent supports. Requires --agent. Defaults to the agent's default model.
   --reasoning-effort  Requires --agent. Defaults to high.
-  --auto-approve      Bypass provider permission prompts. Only with a trusted workspace and prompt.`;
+  --auto-approve      Bypass provider permission prompts. Only with a trusted workspace and prompt.
+  --read-only         A folder the agent can read, and nothing else: no writes, commands or network.
+                      Only with single-turn, on anthropic.`;
 
 function rejectCommandLine(message: string): number {
 	console.error(`${message}\n\n${usage}`);

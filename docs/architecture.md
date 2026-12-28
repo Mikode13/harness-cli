@@ -30,6 +30,8 @@ boundary for all agent behavior.
 - `src/repl.ts` composes the interactive terminal session.
 - `src/conversationLoop.ts` drives prompts and repeated agent turns.
 - `src/singleTurn.ts` owns the non-interactive automation path.
+- `src/readRecord.ts` keeps, from the progress of a run held to a folder, which files it read and
+  how many times its context was compacted.
 - `src/promptInput.ts` reads a single-turn prompt from an argument, file, or stdin.
 - `src/progressEventFormatter.ts` maps provider-independent progress events to terminal text, and
   skips the types it does not know, which the harness can add in a minor release.
@@ -75,7 +77,7 @@ API. Its compatibility surface consists of:
 
 - command names and options;
 - the explicit single-turn JSON fields on stdout: `duration`, `tokens` with its four counts or
-  `null`, and `response`;
+  `null`, and `response`, with `filesRead` and `compactions` when the run is held to a folder;
 - the rule that progress, warnings, and failures use stderr;
 - exit codes `0`, `1`, and `2`; and
 - cancellation through `SIGINT` and `SIGTERM`.
@@ -107,7 +109,9 @@ no later turn can recover from ends the session, which then exits with `1`.
 **Single-turn run.** `dispatch` selects `singleTurn.start`, which validates the provider and
 prompt source, installs signal handlers, and reads the prompt when it comes from a file or stdin.
 It creates one agent and calls `Agent.run`, without an approver or an asker, since nobody is
-present to answer. Progress is formatted to stderr as it arrives. A
+present to answer. With `--read-only`, the harness holds the agent to one folder and refuses what
+is outside of it; this application only passes the folder on and records what was read. Progress is
+formatted to stderr as it arrives. A
 successful response is reduced to the published fields and written as one JSON line to
 stdout; cancellation or failure returns through `dispatch` without contaminating stdout.
 
@@ -117,6 +121,9 @@ stdout; cancellation or failure returns through `dispatch` without contaminating
   provider SDKs, plus readline where the interactive terminal needs a deterministic substitute.
 - `--auto-approve` crosses a security boundary. It remains explicit and is safe only when both
   the workspace and the entire prompt are trusted.
+- `--read-only` is for a folder nobody vouches for. Its limits are the harness's, so a gap in them is
+  fixed there. The integration tests run the harness's own checks against a fake SDK, which cannot
+  show what Claude Code itself allows.
 - The single-turn stdout schema is intentionally narrower than `AgentResponse`. A new harness
   field does not become a CLI contract accidentally, at the cost of deliberate work to expose
   one.

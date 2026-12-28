@@ -88,8 +88,9 @@ workflow chooses its own models, and rejects a prompt argument, because prompts 
 | `--model`            | Anthropic: `haiku`, `sonnet`, `opus`, `fable`. OpenAI: `gpt-6-astra`, `gpt-5.6-sol`, `gpt-5.6-luna`, `gpt-5.6-terra` | `opus` on Anthropic, `gpt-5.6-sol` on OpenAI; needs `--agent` |
 | `--reasoning-effort` | `low`, `medium`, `high`, `xhigh`, `max`; OpenAI also accepts `ultra`, except on `gpt-5.6-luna`                       | `high`; needs `--agent`                                       |
 | `--auto-approve`     | Flag                                                                                                                 | Disabled                                                      |
+| `--read-only`        | A folder; only with `single-turn`, on `anthropic`                                                                    | Not held to a folder                                          |
 
-The accepted models and reasoning efforts come from `@mikode13/harness` 15.0.0, which rejects any
+The accepted models and reasoning efforts come from `@mikode13/harness` 15.1.0, which rejects any
 other value with exit code `2`.
 
 `--auto-approve` maps to the provider's permission-bypass mode: the agent may modify files and run
@@ -135,6 +136,33 @@ contains a diff or other generated content. The file path is resolved from the c
 directory. This option applies only to `single-turn`; the interactive session continues to read
 prompts from its terminal.
 
+### Reading a folder, and nothing else
+
+With `--read-only`, the agent finds and reads the files of one folder while it works, so the prompt
+does not have to carry them:
+
+```sh
+uro single-turn --agent anthropic --read-only ./checkout --prompt-file ./review-prompt.txt
+```
+
+Use it for a folder someone else wrote, such as the checkout of a pull request:
+
+- The agent can read, list and search the folder. It cannot write, run a command or reach the
+  network, and it never waits for a permission.
+- Anything whose real path is outside the folder is refused, through a link included. The agent is
+  told so and goes on.
+- No `CLAUDE.md`, settings, hooks, MCP servers or memory apply, neither the folder's nor the user's.
+- The agent works from the folder, and paths in the prompt are read from there. `--read-only` and
+  `--prompt-file` themselves are resolved from the current working directory.
+- When its context grows too large, Claude Code compacts it and the run goes on.
+
+Everything in the folder can be read, `.git` included, and can end up in the answer: leave no
+credentials there. Text in a file can still try to mislead the agent. All it can change is the
+answer, so treat that as untrusted too.
+
+Only `anthropic` can be held to a folder. Another provider, `--auto-approve` beside it, or a path
+that is not a folder is rejected with exit code `2`.
+
 ### Output contract
 
 stdout carries the JSON result and nothing else:
@@ -155,6 +183,19 @@ stdout carries the JSON result and nothing else:
 The four counts do not overlap: `inputTokens` leaves out what the provider read from or wrote to
 its cache. `tokens` is `null` when the provider did not report the run's usage, which is not a
 free run.
+
+A run with `--read-only` adds two fields, taken from what the agent did and not from what it says:
+
+```json
+{
+	"filesRead": ["src/agentOptions.ts", "src/singleTurn.ts"],
+	"compactions": 0
+}
+```
+
+`filesRead` has each file the agent opened, whole or in part, by its real path from the folder. A
+file that only appeared in a search is not in it. `compactions` is how many times the context was
+compacted.
 
 Progress events, warnings, and failures are written to stderr, so the result survives a pipe:
 
