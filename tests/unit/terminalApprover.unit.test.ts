@@ -161,6 +161,26 @@ describe('a configured command', () => {
 		]);
 	});
 
+	it.each<[string, ApprovalRequest, string]>([
+		['a tool', request, 'every "delete" call, whatever its input'],
+		['a configured command', command, 'every "test" command, whatever its arguments'],
+		[
+			'a command with a name that hides part of itself',
+			{ ...command, input: { command: { name: 'te\u009dst' } } },
+			'every "te\\u009dst" command, whatever its arguments',
+		],
+		['a command it cannot name', { ...command, input: undefined }, 'this exact line'],
+	])('says what "always" allows again for %s', async (_, asked, scope) => {
+		const prompts = answering('y');
+
+		await createTerminalApprover(prompts, output())(asked, signal);
+
+		expect(prompts.emit).toHaveBeenCalledWith(
+			`Allow it? [y]es, [a]lways (${scope}), [n]o: `,
+			signal,
+		);
+	});
+
 	it('is remembered by its name, apart from every other command', () => {
 		const other = { ...command, input: { command: { name: 'format' } } };
 

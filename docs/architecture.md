@@ -33,7 +33,8 @@ boundary for all agent behavior.
 - `src/promptInput.ts` reads a single-turn prompt from an argument, file, or stdin.
 - `src/progressEventFormatter.ts` maps provider-independent progress events to terminal text, and
   skips the types it does not know, which the harness can add in a minor release.
-- `src/terminalText.ts` removes from what a model wrote the control sequences a terminal acts on.
+- `src/terminalText.ts` removes from what a model wrote the control sequences a terminal acts on,
+  or shows them as codes in an approval.
 - `src/terminalApprover.ts` and `src/terminalAsker.ts` answer a run's approvals and questions at
   the terminal, and `src/promptQueue.ts` makes agents working at once take turns at it.
 - `src/promptEmitter.ts` and `src/output.ts` define the local terminal ports;
