@@ -141,6 +141,7 @@ describe('a configured command', () => {
 		expect(printed.print.mock.calls).toEqual([
 			['The agent wants to run a configured command, in /repo:'],
 			['pnpm vitest -t "adds numbers" -- src/a.ts'],
+			['"Always" allows every "test" command, whatever its arguments.'],
 		]);
 	});
 
@@ -158,7 +159,28 @@ describe('a configured command', () => {
 		expect(printed.print.mock.calls).toEqual([
 			['The agent wants to run a configured command, in "/repo\\u009dhidden":'],
 			['rm "a\\u009dhidden"'],
+			['"Always" allows every "test" command, whatever its arguments.'],
 		]);
+	});
+
+	it.each<[string, ApprovalRequest, string]>([
+		['a tool', request, 'every "delete" call, whatever its input'],
+		['a configured command', command, 'every "test" command, whatever its arguments'],
+		[
+			'a command with a name that hides part of itself',
+			{ ...command, input: { command: { name: 'te\u009dst' } } },
+			'every "te\\u009dst" command, whatever its arguments',
+		],
+		['a command it cannot name', { ...command, input: undefined }, 'this exact line'],
+	])('says what "always" allows again for %s', async (_, asked, scope) => {
+		const printed = output();
+		const prompts = answering('y');
+
+		await createTerminalApprover(prompts, printed)(asked, signal);
+
+		expect(printed.print).toHaveBeenLastCalledWith(`"Always" allows ${scope}.`);
+		// Short enough for one row, which readline needs to redraw it without erasing other lines.
+		expect(prompts.emit).toHaveBeenCalledWith('Allow it? [y]es, [a]lways, [n]o: ', signal);
 	});
 
 	it('is remembered by its name, apart from every other command', () => {

@@ -31,13 +31,11 @@ export function createTerminalApprover(promptEmitter: IPromptEmitter, output: IO
 			return { approved: false, reason: 'Nobody was at a terminal to approve it' };
 		}
 
+		// Apart from the question: readline would redraw one wider than the terminal over other lines.
+		output.print(`"Always" allows ${alwaysScope(request)}.`);
+
 		for (;;) {
-			const answer = (
-				await promptEmitter.emit(
-					`Allow it? [y]es, [a]lways for this ${command ? 'command' : 'tool'}, [n]o: `,
-					signal,
-				)
-			)
+			const answer = (await promptEmitter.emit('Allow it? [y]es, [a]lways, [n]o: ', signal))
 				.trim()
 				.toLowerCase();
 
@@ -64,10 +62,25 @@ function shownArgument(argument: string): string {
  */
 export function approvalKey(request: ApprovalRequest): string {
 	if (!request.command) return request.tool;
-	const { command } = (request.input ?? {}) as { command?: { name?: unknown } };
-	const name = command?.name;
 	// Unknown input asks again rather than sharing another call's answer.
-	return typeof name === 'string'
-		? `${request.tool}:${name}`
-		: `${request.tool}:${JSON.stringify(request.command)}`;
+	return `${request.tool}:${commandName(request) ?? JSON.stringify(request.command)}`;
+}
+
+/** What `approvalKey` makes "always" allow again, for the person who is about to answer it. */
+function alwaysScope(request: ApprovalRequest): string {
+	if (!request.command) return `every ${quoted(request.tool)} call, whatever its input`;
+	const name = commandName(request);
+	return name === undefined
+		? 'this exact line'
+		: `every ${quoted(name)} command, whatever its arguments`;
+}
+
+/** The name the workspace gave a configured command, which its line does not show. */
+function commandName(request: ApprovalRequest): string | undefined {
+	const { command } = (request.input ?? {}) as { command?: { name?: unknown } };
+	return typeof command?.name === 'string' ? command.name : undefined;
+}
+
+function quoted(name: string): string {
+	return withVisibleControls(JSON.stringify(name));
 }
