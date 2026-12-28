@@ -7,7 +7,7 @@ agent contract into an interactive session, and into a single-turn run that a sc
 job can call, while keeping terminal I/O out of the harness package.
 
 The project is source-available and published to npm as `@mikode13/harness-cli`, which installs
-the `harness-cli` command. It is a runnable application, not another implementation of the
+the `uro` command. It is a runnable application, not another implementation of the
 harness library.
 
 ## Product design
