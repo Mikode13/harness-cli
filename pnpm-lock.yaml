@@ -8,8 +8,8 @@ importers:
   .:
     dependencies:
       '@mikode13/harness':
-        specifier: 15.0.0
-        version: 15.0.0(@modelcontextprotocol/sdk@1.30.0(supports-color@7.2.0)(zod@4.5.4))(zod@4.5.4)
+        specifier: 15.1.0
+        version: 15.1.0(@modelcontextprotocol/sdk@1.30.0(supports-color@7.2.0)(zod@4.5.4))(zod@4.5.4)
       zod:
         specifier: ^4.4.3
         version: 4.5.4
@@ -654,10 +654,10 @@ packages:
     engines: { node: ^22.13.0 || ^24.0.0 }
     hasBin: true
 
-  '@mikode13/harness@15.0.0':
+  '@mikode13/harness@15.1.0':
     resolution:
       {
-        integrity: sha512-P7rWRi+v6SV/8ph5hDqnFATh+7TsKgOwMVMxrPLpzB+Lnqo0ItsQvLPEohafP49y+fExPcVDpL55EIO17nUCmg==,
+        integrity: sha512-7unA9n+RlyeCu4uRtfa9uWUeFEU715T9noLbKgRCJ6SsD8AgNUeIZoLOwhlcBMVxtvIfnp7x3BQYVIXbbwypnA==,
       }
     engines: { node: ^22.13.0 || ^24.0.0 }
     peerDependencies:
@@ -4016,7 +4016,7 @@ snapshots:
       - '@types/node'
       - typescript
 
-  '@mikode13/harness@15.0.0(@modelcontextprotocol/sdk@1.30.0(supports-color@7.2.0)(zod@4.5.4))(zod@4.5.4)':
+  '@mikode13/harness@15.1.0(@modelcontextprotocol/sdk@1.30.0(supports-color@7.2.0)(zod@4.5.4))(zod@4.5.4)':
     dependencies:
       '@anthropic-ai/claude-agent-sdk': 0.3.358(@anthropic-ai/sdk@0.115.0(zod@4.5.4))(@modelcontextprotocol/sdk@1.30.0(supports-color@7.2.0)(zod@4.5.4))(zod@4.5.4)
       '@anthropic-ai/sdk': 0.115.0(zod@4.5.4)

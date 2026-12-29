@@ -10,6 +10,8 @@ export interface AgentOptions {
 	reasoningEffort?: ReasoningEffort;
 	autoApprove: boolean;
 	promptFile?: string;
+	/** The one folder the agent may read, and only read. */
+	readOnly?: string;
 }
 
 function parseOrReject(args: readonly string[], allowPositionals: boolean) {
@@ -22,6 +24,7 @@ function parseOrReject(args: readonly string[], allowPositionals: boolean) {
 				model: { type: 'string' },
 				'auto-approve': { type: 'boolean' },
 				'prompt-file': { type: 'string' },
+				'read-only': { type: 'string' },
 			},
 			allowPositionals,
 		});
@@ -54,6 +57,7 @@ export function parseHarnessArgs(
 			reasoningEffort: values['reasoning-effort'] as ReasoningEffort | undefined,
 			autoApprove: values['auto-approve'] ?? false,
 			promptFile: values['prompt-file'],
+			readOnly: values['read-only'],
 		},
 		positionals,
 	};

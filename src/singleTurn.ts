@@ -4,10 +4,11 @@ import { ProgressEventFormatter } from './progressEventFormatter.ts';
 import { CliUsageError } from './errors.ts';
 import { parseHarnessArgs } from './agentOptions.ts';
 import { readPromptFile } from './promptInput.ts';
+import { ReadRecord } from './readRecord.ts';
 
 function getAgentsConfig(args: readonly string[]) {
 	const { options, positionals } = parseHarnessArgs(args, { allowPositionals: true });
-	const { provider, model, reasoningEffort, autoApprove, promptFile } = options;
+	const { provider, model, reasoningEffort, autoApprove, promptFile, readOnly } = options;
 
 	if (!provider) {
 		throw new CliUsageError('Agent is a required argument');
@@ -33,10 +34,19 @@ function getAgentsConfig(args: readonly string[]) {
 		throw new CliUsageError("The prompt can't be empty");
 	}
 
-	return { provider, model, reasoningEffort, autoApprove, prompt, promptFile };
+	if (readOnly === '') {
+		throw new CliUsageError('--read-only requires the path of a folder');
+	}
+
+	// The harness would ignore the bypass; a caller who asks for both is mistaken about one.
+	if (readOnly !== undefined && autoApprove) {
+		throw new CliUsageError('--read-only and --auto-approve cannot be used together');
+	}
+
+	return { provider, model, reasoningEffort, autoApprove, prompt, promptFile, readOnly };
 }
 
-function serializeResponse({ duration, tokens, response }: AgentResponse) {
+function serializeResponse({ duration, tokens, response }: AgentResponse, read?: ReadRecord) {
 	return JSON.stringify({
 		duration,
 		// `null`, not zeros: a provider that reported no usage would look like a free run.
@@ -49,6 +59,7 @@ function serializeResponse({ duration, tokens, response }: AgentResponse) {
 				}
 			: null,
 		response,
+		...(read ? { filesRead: read.filesRead, compactions: read.compactions } : {}),
 	});
 }
 
@@ -59,6 +70,7 @@ export async function start(args: readonly string[]) {
 		model,
 		prompt: positionalPrompt,
 		promptFile,
+		readOnly,
 		reasoningEffort,
 	} = getAgentsConfig(args);
 	// A script or a CI log reads this progress, so it is not styled.
@@ -83,11 +95,18 @@ export async function start(args: readonly string[]) {
 			throw new CliUsageError("The prompt can't be empty");
 		}
 
-		const aiAgent = createAgent(provider, { model, reasoningEffort, autoApprove });
+		const aiAgent = createAgent(provider, {
+			model,
+			reasoningEffort,
+			autoApprove,
+			...(readOnly === undefined ? {} : { readOnly: { root: readOnly } }),
+		});
+		const read = readOnly === undefined ? undefined : new ReadRecord(readOnly);
 		// Neither `approve` nor `ask`: nobody is present to answer.
 		const response = await aiAgent.run(prompt, {
 			signal: abortController.signal,
 			onProgress: item => {
+				read?.observe(item);
 				const message = progress.format(item);
 				if (message) {
 					process.stderr.write(`${message}\n`);
@@ -100,7 +119,7 @@ export async function start(args: readonly string[]) {
 
 		// Written as it is, not through `Output`, which removes the control characters of what it
 		// prints: they are part of the response, and removing one could cut the JSON.
-		process.stdout.write(`${serializeResponse(response)}\n`);
+		process.stdout.write(`${serializeResponse(response, read)}\n`);
 	} finally {
 		process.off('SIGINT', abort);
 		process.off('SIGTERM', abort);

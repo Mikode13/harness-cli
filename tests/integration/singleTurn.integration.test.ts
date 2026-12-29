@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -207,6 +207,119 @@ describe('single-turn options reach the provider', () => {
 				sandboxMode: 'danger-full-access',
 			},
 		]);
+	});
+});
+
+describe('single-turn held to a folder', () => {
+	let folder: string;
+	let checkout: string;
+	const run = (...options: string[]) =>
+		dispatch(['single-turn', '--agent', 'anthropic', ...options, 'review this diff']);
+
+	beforeEach(async () => {
+		folder = await realpath(await mkdtemp(join(temporaryDirectory, 'read-only-')));
+		checkout = join(folder, 'checkout');
+		await mkdir(join(checkout, 'src'), { recursive: true });
+		await writeFile(join(checkout, 'src', 'a.ts'), 'a');
+		await writeFile(join(checkout, 'b.ts'), 'b');
+		await writeFile(join(folder, 'secret'), 'secret');
+	});
+
+	it('gives Claude only the tools that read, in the folder, with no configuration', async () => {
+		claudeSdk.respond('APPROVE');
+
+		await expect(run('--read-only', checkout)).resolves.toBe(0);
+
+		expect(claudeSdk.calls[0]?.options).toMatchObject({
+			cwd: checkout,
+			tools: ['Read', 'Glob', 'Grep'],
+			settingSources: [],
+			strictMcpConfig: true,
+			permissionMode: 'dontAsk',
+		});
+		expect(result()).toMatchObject({ filesRead: [], compactions: 0 });
+	});
+
+	it('goes on after each refusal, and publishes only what was read', async () => {
+		await symlink(join(folder, 'secret'), join(checkout, 'leaves'));
+		await symlink(join(checkout, 'b.ts'), join(checkout, 'stays'));
+		claudeSdk.respond('APPROVE', {
+			calls: [
+				{ name: 'Read', input: { file_path: join(checkout, 'src', 'a.ts') } },
+				{ name: 'Read', input: { file_path: 'src/a.ts' } },
+				{ name: 'Read', input: { file_path: 'stays' } },
+				{ name: 'Grep', input: { pattern: 'a' } },
+				{ name: 'Read', input: { file_path: join(folder, 'secret') } },
+				{ name: 'Read', input: { file_path: 'leaves' } },
+				{ name: 'Write', input: { file_path: join(checkout, 'b.ts'), content: 'changed' } },
+				{ name: 'Bash', input: { command: 'cat ../secret' } },
+				{ name: 'WebFetch', input: { url: 'https://example.com' } },
+			],
+			compactedFrom: 150_000,
+		});
+
+		await expect(run('--read-only', checkout)).resolves.toBe(0);
+
+		expect(claudeSdk.refusals).toEqual([
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			expect.stringContaining('is outside of'),
+			expect.stringContaining('is outside of'),
+			expect.stringContaining('cannot use Write'),
+			expect.stringContaining('cannot use Bash'),
+			expect.stringContaining('cannot use WebFetch'),
+		]);
+		expect(result()).toEqual({
+			response: 'APPROVE',
+			tokens: expect.any(Object) as object,
+			duration: expect.any(Number) as number,
+			filesRead: ['b.ts', 'src/a.ts'],
+			compactions: 1,
+		});
+		expect(output.stderr()).toContain('context of 150000 tokens compacted by the provider');
+	});
+
+	it('names the files from the folder when it is given through a link', async () => {
+		const link = join(folder, 'link');
+		await symlink(checkout, link);
+		claudeSdk.respond('APPROVE', {
+			calls: [{ name: 'Read', input: { file_path: join(link, 'src', 'a.ts') } }],
+		});
+
+		await expect(run('--read-only', link)).resolves.toBe(0);
+
+		expect(result()).toMatchObject({ filesRead: ['src/a.ts'] });
+	});
+
+	it('keeps what a failed attempt read, whose conversation the retry goes on with', async () => {
+		claudeSdk.fail([{ name: 'Read', input: { file_path: 'b.ts' } }]);
+		claudeSdk.respond('APPROVE', { calls: [{ name: 'Read', input: { file_path: 'src/a.ts' } }] });
+
+		await expect(run('--read-only', checkout)).resolves.toBe(0);
+
+		expect(claudeSdk.calls[1]?.options.resume).toBe('claude-session-1');
+		expect(result()).toMatchObject({ filesRead: ['b.ts', 'src/a.ts'] });
+	});
+
+	it.each([
+		['the permission bypass', () => ['--read-only', checkout, '--auto-approve'], 'together'],
+		['an empty path', () => ['--read-only', ''], 'requires the path of a folder'],
+		['a folder that does not exist', () => ['--read-only', join(folder, 'no')], 'Could not reach'],
+		['a file', () => ['--read-only', join(checkout, 'b.ts')], 'is not a folder'],
+		[
+			'a provider that cannot be held to it',
+			() => ['--read-only', checkout, '--agent', 'openai'],
+			'Codex cannot be held',
+		],
+	])('rejects %s with exit code 2 before contacting the provider', async (_case, options, why) => {
+		await expect(run(...options())).resolves.toBe(2);
+
+		expect(output.stderr()).toContain(why);
+		expect(output.stdout()).toBe('');
+		expect(claudeSdk.calls).toHaveLength(0);
+		expect(codexSdk.threads).toHaveLength(0);
 	});
 });
 
